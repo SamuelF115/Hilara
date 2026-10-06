@@ -3,6 +3,7 @@ import { and, eq, lte } from "drizzle-orm";
 import { db, schema, type DB, type Tx } from "@/db";
 import { createTask, type NewTaskInput } from "./tasks";
 import { logError } from "./errors";
+import { tasksChanged } from "./live";
 
 type Conn = DB | Tx;
 const { recurringRules } = schema;
@@ -157,5 +158,6 @@ export async function runDueRecurrences(force = false) {
   } catch (err) {
     await logError("server", err, { path: "recurring" }).catch(() => {});
   }
+  if (created) tasksChanged([]);
   return created;
 }

@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   check:
-    name: Tipos, base de datos y build
+    name: Tipos, base de datos, build y pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -46,8 +46,14 @@ jobs:
       - name: Migración idempotente (se puede correr dos veces)
         run: npm run db:push
 
+      - name: Pruebas unitarias
+        run: npm test
+
       - name: Compilar la aplicación
         run: npm run build
+
+      - name: Pruebas de la API (base y correo de prueba)
+        run: npm run test:api
 
       - name: Probar que arranca y responde
         run: |

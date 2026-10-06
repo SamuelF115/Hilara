@@ -7,6 +7,7 @@ import type { Task, User } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { Modal, inputCls, labelCls } from "./Modal";
 import { MailAdmin } from "./MailAdmin";
+import { BackupAdmin } from "./BackupAdmin";
 import { AuditLog, ErrorMonitor, RecurringManager, TagManager, TemplateManager, TrashManager } from "./AdminExtras";
 
 type Editing = { mode: "new" } | { mode: "edit"; user: User };
@@ -348,8 +349,9 @@ export function AdminPanel({ me }: { me: User }) {
         </div>
       )}
       {admin && (
-        <div className="mt-6">
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_420px]">
           <MailAdmin />
+          <BackupAdmin />
         </div>
       )}
 

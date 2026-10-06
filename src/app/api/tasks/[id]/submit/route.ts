@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { setStatus, subtaskCounts } from "@/lib/workflow";
 import { assertNotBlocked, isTaskMember } from "@/lib/tasks";
 import { taskAccess } from "@/lib/projects";
@@ -24,6 +25,7 @@ export async function POST(req: Request, { params }: Ctx) {
       await setStatus(tx, t, "REVIEW", actor.id, "marcó la tarea como terminada y la envió a revisión");
       return loadTask(id, tx);
     });
+    tasksChanged([id], actor.id);
     return NextResponse.json(task);
   } catch (err) {
     return handleError(err);

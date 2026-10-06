@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { appUrl, enqueueMail, parsePrefs } from "./mail";
 import { esc, fmtDay, h2, layout, p, plain, taskList } from "./emailTemplates";
 import { addDaysYmd } from "./clock";
+import { publish } from "./live";
 import { isAdminRole, isLeaderRole } from "./constants";
 
 const T = schema.tasks;
@@ -55,6 +56,7 @@ export async function runDueReminders(today: string) {
     ];
     if (bell.length) {
       await db.insert(schema.notifications).values(bell);
+      publish({ kind: "notifications", userIds: [userId] });
       notified += bell.length;
     }
 

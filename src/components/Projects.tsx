@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client";
 import { isAdminRole, STATUS_LABELS, type Status } from "@/lib/constants";
 import { activeSprint, daysLeftLabel, fmtRange, saveView, useProjects } from "@/lib/projectsClient";
@@ -8,6 +8,7 @@ import type { Project, Sprint, SprintReport, User } from "@/lib/types";
 import { Modal, inputCls, labelCls } from "./Modal";
 import { AssigneePicker, AvatarStack } from "./TaskExtras";
 import { BurndownCard } from "./Planning";
+import { debounce, useLive } from "@/lib/liveClient";
 
 const PROJECT_COLORS = ["#4f46e5", "#0ea5e9", "#14b8a6", "#22c55e", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6", "#64748b"];
 const SPRINT_STATUS: Record<Sprint["status"], [string, string]> = {
@@ -51,6 +52,9 @@ export function ProjectsPage({ me }: { me: { id: string; role: string } }) {
     api<User[]>("/api/users").then(setUsers).catch(() => {});
   }, []);
   const selected = projects?.find((p) => p.id === selectedId) ?? null;
+  const reloadSoon = useMemo(() => debounce(reload, 500), [reload]);
+  useLive("projects", reloadSoon);
+  useLive("tasks", reloadSoon);
 
   return (
     <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-5">

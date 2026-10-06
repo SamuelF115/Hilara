@@ -13,6 +13,7 @@ import {
   setTaskTags,
   taskUpdateSchema,
 } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { stopTimers } from "@/lib/timer";
 import { notify } from "@/lib/notify";
@@ -155,6 +156,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       return loadTask(id, tx);
     });
 
+    tasksChanged([id], actor.id);
     return NextResponse.json(result);
   } catch (err) {
     return handleError(err);
@@ -174,6 +176,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       return t;
     });
     await audit({ actor, action: "TASK_DELETED", target: { type: "task", id }, req, summary: `eliminó la tarea «${t.title}» (a la papelera)` });
+    tasksChanged([id], actor.id);
     return NextResponse.json({ ok: true, id, title: t.title });
   } catch (err) {
     return handleError(err);

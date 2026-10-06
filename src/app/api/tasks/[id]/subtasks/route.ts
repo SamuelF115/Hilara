@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, loadTask, notFound, requireActor, requireLeader, subtaskInputSchema } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { recomputeStatus } from "@/lib/workflow";
 import { HttpError } from "@/lib/api";
 import { isTaskMember } from "@/lib/tasks";
@@ -32,6 +33,7 @@ export async function POST(req: Request, { params }: Ctx) {
       await recomputeStatus(tx, id, actor.id);
       return loadTask(id, tx);
     });
+    tasksChanged([id], actor.id);
     return NextResponse.json(task, { status: 201 });
   } catch (err) {
     return handleError(err);

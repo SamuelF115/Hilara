@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { visibleProjectIds } from "@/lib/projects";
 import { db, schema } from "@/db";
 import { handleError, publicUser, requireActor, requireAdmin, requireLeader } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { TRASH_DAYS } from "@/lib/constants";
 import { purgeExpired, purgeTask } from "@/lib/trash";
@@ -62,6 +63,7 @@ export async function DELETE(req: Request) {
     const rows = await db.select({ id: T.id }).from(T).where(isNotNull(T.deletedAt));
     for (const r of rows) await purgeTask(r.id);
     await audit({ actor, action: "TASK_PURGED", req, summary: `vació la papelera (${rows.length} tareas borradas definitivamente)` });
+    tasksChanged([], actor.id);
     return NextResponse.json({ purged: rows.length });
   } catch (err) {
     return handleError(err);

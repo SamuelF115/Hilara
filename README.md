@@ -113,6 +113,14 @@ npm run dev               # http://localhost:3000
 - **Configuración** en `.env` (ver `.env.example`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` y `APP_URL`. Sirve el correo de Hostinger (`smtp.hostinger.com`, 465) o un servicio de envío como Brevo o Resend. Sin `SMTP_HOST` no se envía nada: los correos quedan en Administración → Correo para revisarlos.
 - Horario: `APP_TIMEZONE` (por defecto `America/Bogota`) y `REMINDER_HOUR` (por defecto 7). Las tareas programadas corren dentro de la app (`src/instrumentation.ts`): si la app estuvo apagada a esa hora, salen al encenderla ese mismo día.
 
+## Tiempo real, copias de seguridad y pruebas
+
+- **En vivo**: cuando alguien crea, edita, mueve, comenta o revisa una tarea, el tablero, «Mis tareas», la tarea abierta, la página de proyectos y la campana de los demás se actualizan al instante (Server-Sent Events, `/api/events`). El punto verde junto a la campana indica la conexión; si se corta, se reconecta solo y mientras tanto la app se refresca cada 15 s. Solo viajan identificadores: cada navegador vuelve a pedir sus datos con sus propios permisos.
+- **Copias de seguridad** (servidor con SQLite en archivo): cada día a las 3 a. m. (`BACKUP_HOUR`) se copia la base (comprimida, `.db.gz`) y los adjuntos nuevos a `backups/` (`BACKUP_DIR`); se guardan las últimas 14 (`BACKUP_KEEP`). En **Administración → Copias de seguridad**: «Hacer copia ahora» y descargar. Guarda de vez en cuando una copia fuera del servidor.
+  - Restaurar: apaga la app, `npm run backup:restore -- backups/teamtasks-AAAA-MM-DD_HHMM.db.gz` (guarda antes la base actual), `npm run db:push` y enciende. Si faltan adjuntos, copia `backups/uploads/*` a `uploads/`.
+  - Con Turso no aplica: Turso hace sus propias copias.
+- **Pruebas automáticas**: `npm test` (unitarias) y `npm run test:api` (20 pruebas de punta a punta: permisos y roles, proyectos y sprints, búsqueda y filtros, tiempo real, copias, correos y contraseñas). GitHub las corre en cada `push`.
+
 ## Más funciones
 
 - **Plantillas**: «Guardar como plantilla» en cualquier tarea; al crear una nueva, «Usar plantilla» rellena título, descripción, responsables, etiquetas y subtareas. Se gestionan en Administración.
@@ -181,6 +189,9 @@ npm run dev               # http://localhost:3000
 | `npm run db:push` | Actualiza la base de datos al esquema actual (solo agrega tablas/columnas que falten; nunca borra datos). Córrelo tras cada actualización de la app |
 | `npm run db:seed` | Carga datos de ejemplo (solo si la base está vacía) |
 | `npm run db:studio` | Explorador visual de la base (Drizzle Studio) |
+| `npm test` | Pruebas unitarias (política de contraseñas, fechas) |
+| `npm run test:api` | Pruebas de punta a punta de la API: base y correo de prueba propios, no tocan tus datos (corre `npm run build` antes) |
+| `npm run backup:restore -- <archivo>` | Restaura una copia de seguridad (con la app apagada) |
 
 ## Estructura
 
@@ -240,6 +251,12 @@ DATABASE_AUTH_TOKEN="<token>"
 ```
 
 Luego `npm run db:push` y despliega (Vercel, Railway, etc.). En hostings serverless el SQLite en archivo no persiste, así que ahí usa Turso. Lo mismo con los adjuntos: en serverless hay que cambiar `src/lib/storage.ts` por un almacenamiento externo (S3, Cloudflare R2, Vercel Blob); en un servidor con disco basta con `UPLOADS_DIR` apuntando a una carpeta persistente.
+
+### Servidor propio (VPS)
+
+- Variables en `.env`: `DATABASE_URL="file:/ruta/persistente/teamtasks.db"`, `UPLOADS_DIR`, `BACKUP_DIR`, `APP_URL` y los datos de correo.
+- Mantener la app encendida con **pm2** (`pm2 start npm --name team-tasks -- start`) y **una sola instancia** (el tiempo real y las tareas programadas viven en el proceso).
+- Detrás de **nginx** con HTTPS: para el tiempo real, en la ruta `/api/events` usar `proxy_buffering off;` y `proxy_read_timeout 1h;` (la app ya envía `X-Accel-Buffering: no`).
 
 ## Próximos pasos sugeridos
 

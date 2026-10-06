@@ -12,6 +12,7 @@ import { RunningTimerPill } from "./Timer";
 import { NotificationBell, Onboarding, ShortcutsHelp, useHelpShortcut } from "./HeaderExtras";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { SearchPalette, useSearchShortcut } from "./SearchPalette";
+import { useLiveStatus } from "@/lib/liveClient";
 
 export function AppHeader({ user }: { user: User }) {
   const pathname = usePathname();
@@ -95,6 +96,7 @@ export function AppHeader({ user }: { user: User }) {
           </button>
           <RunningTimerPill href={leader ? "/" : "/mis-tareas"} />
           <NotificationBell user={user} />
+          <LiveDot />
         </div>
         <div ref={menuRef} className="relative">
           <button
@@ -173,5 +175,17 @@ export function AppHeader({ user }: { user: User }) {
       {help && <ShortcutsHelp leader={leader} onClose={() => setHelp(false)} />}
       {guide && !help && <Onboarding role={user.role} onDone={finishGuide} />}
     </header>
+  );
+}
+
+/** Punto verde = conectado en vivo (los cambios llegan al instante) */
+function LiveDot() {
+  const live = useLiveStatus();
+  return (
+    <span
+      className={`ml-0.5 h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-slate-300"}`}
+      title={live ? "En vivo: los cambios de tu equipo aparecen al instante" : "Reconectando… (mientras tanto se actualiza cada 15 s)"}
+      aria-label={live ? "Conectado en vivo" : "Sin conexión en vivo"}
+    />
   );
 }

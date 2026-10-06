@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, loadTask, notFound, requireActor, requireLeader } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { purgeTask } from "@/lib/trash";
 import { assertManageTask } from "@/lib/projects";
@@ -28,6 +29,7 @@ export async function POST(req: Request, { params }: Ctx) {
       return loadTask(id, tx);
     });
     await audit({ actor, action: "TASK_RESTORED", target: { type: "task", id }, req, summary: `restauró la tarea «${t.title}»` });
+    tasksChanged([id], actor.id);
     return NextResponse.json(task);
   } catch (err) {
     return handleError(err);
@@ -43,6 +45,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
     await assertManageTask(db, actor, id, { deleted: true });
     await purgeTask(id);
     await audit({ actor, action: "TASK_PURGED", target: { type: "task", id }, req, summary: `borró definitivamente la tarea «${t.title}»` });
+    tasksChanged([id], actor.id);
     return new NextResponse(null, { status: 204 });
   } catch (err) {
     return handleError(err);

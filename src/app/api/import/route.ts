@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { handleError, HttpError, requireActor, requireLeader } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { normalizeName, readFile, toTaskInput, validate } from "@/lib/importer";
 import { createTask } from "@/lib/tasks";
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
       target: { type: "project", id: projectId },
       summary: `importó ${created} tareas desde «${file.name}»${result.newTags.length ? ` (etiquetas nuevas: ${result.newTags.join(", ")})` : ""}`,
     });
+    tasksChanged([], actor.id);
     return NextResponse.json({ ...result, valid: valid.length, invalid: result.rows.length - valid.length, created });
   } catch (err) {
     return handleError(err);

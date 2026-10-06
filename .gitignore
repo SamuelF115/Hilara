@@ -15,6 +15,7 @@ next-env.d.ts
 *.db-wal
 *.db-journal
 uploads
+/backups/
 
 # documentos de trabajo (se guardan fuera del repositorio)
 *.xlsx
@@ -28,3 +29,4 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 npm-debug.log*
+/.test/

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLive } from "@/lib/liveClient";
 import { useRouter } from "next/navigation";
 import { api, timeAgo } from "@/lib/client";
 import { isTyping, openTask } from "@/lib/openTask";
@@ -38,9 +39,12 @@ export function NotificationBell({ user }: { user: User }) {
   const load = useCallback(() => api<{ unread: number; items: Notification[] }>("/api/notifications").then(setData).catch(() => {}), []);
   useEffect(() => {
     load();
-    const t = setInterval(() => document.visibilityState === "visible" && load(), 30_000);
+    const t = setInterval(() => document.visibilityState === "visible" && load(), 60_000);
     return () => clearInterval(t);
   }, [load]);
+  // en vivo: avisos nuevos al instante
+  useLive("notifications", load);
+  useLive("ready", load);
   useEffect(() => {
     const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", close);

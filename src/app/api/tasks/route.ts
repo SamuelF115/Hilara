@@ -12,6 +12,7 @@ import {
   withCommentCounts,
   HttpError,
 } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { PRIORITIES } from "@/lib/constants";
 import { createRule, runDueRecurrences } from "@/lib/recurring";
 import { createTask, taskIdsOfUser } from "@/lib/tasks";
@@ -86,6 +87,7 @@ export async function POST(req: Request) {
       return loadTask(id, tx);
     });
 
+    tasksChanged([task?.id], actor.id);
     return NextResponse.json(task, { status: 201 });
   } catch (err) {
     return handleError(err);

@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { schema, type DB, type Tx } from "@/db";
 import { appUrl, enqueueMail, parsePrefs, type EmailPrefKey, type MailKind } from "./mail";
 import { esc, fmtDay, layout, p, plain, quote } from "./emailTemplates";
+import { publish } from "./live";
 
 type Conn = DB | Tx;
 export type NotificationType = "MENTION" | "ASSIGNED" | "REVIEW" | "APPROVED" | "REJECTED" | "DUE";
@@ -23,6 +24,7 @@ export async function notify(
     .where(and(inArray(schema.users.id, ids), isNull(schema.users.disabledAt)));
   if (!active.length) return;
   await conn.insert(schema.notifications).values(active.map((u) => ({ ...n, userId: u.id })));
+  publish({ kind: "notifications", userIds: active.map((u) => u.id) });
   try {
     await emailNotification(conn, active, n, extra);
   } catch (err) {

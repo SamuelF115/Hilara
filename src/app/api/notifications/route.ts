@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, publicUser, requireActor } from "@/lib/api";
+import { publish } from "@/lib/live";
 
 const { notifications: N } = schema;
 
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
       .update(N)
       .set({ readAt: new Date() })
       .where(and(eq(N.userId, actor.id), isNull(N.readAt), "ids" in body ? inArray(N.id, body.ids) : undefined));
+    publish({ kind: "notifications", userIds: [actor.id] });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);

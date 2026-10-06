@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, projectSchema, publicUser, requireActor, requireLeader } from "@/lib/api";
+import { projectsChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { isAdminRole, isLeaderRole, USER_COLORS } from "@/lib/constants";
 import { defaultProjectId, ensureProjectMembers, validUserIds } from "@/lib/projects";
@@ -110,6 +111,7 @@ export async function POST(req: Request) {
       return p;
     });
     await audit({ actor, action: "PROJECT_CREATED", target: { type: "project", id: project.id }, req, summary: `creó el proyecto «${project.name}»` });
+    projectsChanged(project.id, actor.id);
     return NextResponse.json(project, { status: 201 });
   } catch (err) {
     return handleError(err);

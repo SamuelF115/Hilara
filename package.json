@@ -11,7 +11,10 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
     "setup": "tsx src/db/migrate.ts && tsx src/db/seed.ts",
-    "db:push:drizzle": "drizzle-kit push"
+    "db:push:drizzle": "drizzle-kit push",
+    "backup:restore": "tsx scripts/restore-backup.ts",
+    "test": "node --import tsx --test tests/unit/*.test.ts",
+    "test:api": "node scripts/test-api.mjs"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
@@ -35,9 +38,15 @@
     "@types/react-dom": "^19.3.0",
     "dotenv": "^18.0.4",
     "drizzle-kit": "^0.31.11",
+    "mailparser": "^3.9.36",
     "postcss": "^8.5.28",
+    "smtp-server": "^3.19.17",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "postcss": "^8.5.28",
+    "uuid": "^11.1.1"
   }
 }

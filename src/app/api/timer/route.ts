@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, notFound, requireActor } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { isTaskMember } from "@/lib/tasks";
 import { taskAccess } from "@/lib/projects";
 import { stopTimers } from "@/lib/timer";
@@ -66,6 +67,7 @@ export async function POST(req: Request) {
         startedAt: new Date(),
       });
     });
+    tasksChanged(["taskId" in body ? body.taskId : null], actor.id);
     return NextResponse.json(await current(actor.id));
   } catch (err) {
     return handleError(err);

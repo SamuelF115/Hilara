@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { taskAccess } from "@/lib/projects";
 import { isInline } from "@/lib/attachments";
 import { deleteFile, getFile } from "@/lib/storage";
@@ -66,6 +67,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       return { key: a.storageKey, task: await loadTask(a.taskId, tx) };
     });
     await deleteFile(result.key).catch(() => {});
+    tasksChanged([result.task?.id], actor.id);
     return NextResponse.json(result.task);
   } catch (err) {
     return handleError(err);

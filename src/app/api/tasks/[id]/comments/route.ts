@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { commentSchema, requireActor, handleError, HttpError, isLeader, notFound, publicUser } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { MEMBERS_CAN_COMMENT } from "@/lib/constants";
 
 const { tasks, comments, activities } = schema;
@@ -52,6 +53,7 @@ export async function POST(req: Request, { params }: Ctx) {
       }
       return tx.query.comments.findFirst({ where: eq(comments.id, c.id), with: { author: publicUser } });
     });
+    tasksChanged([id], actor.id);
     return NextResponse.json(comment, { status: 201 });
   } catch (err) {
     return handleError(err);

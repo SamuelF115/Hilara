@@ -5,9 +5,11 @@ import { zonedParts } from "./clock";
 import { runDueReminders, runWeeklySummary } from "./digests";
 import { logError } from "./errors";
 import { processOutbox, pruneOutbox } from "./mail";
+import { backupSupported, createBackup } from "./backup";
 
 /** Hora (zona del equipo) a la que salen recordatorios y resumen semanal */
 const HOUR = Math.min(23, Math.max(0, Number(process.env.REMINDER_HOUR ?? 7)));
+const BACKUP_HOUR = Math.min(23, Math.max(0, Number(process.env.BACKUP_HOUR ?? 3)));
 
 /**
  * Marca un trabajo como hecho para `value` (p. ej. la fecha de hoy).
@@ -35,6 +37,11 @@ export async function tick(now = new Date()) {
       done.push(`resumen semanal: ${r.emails} correos`);
     }
     if (await claim("job:prune_outbox", z.ymd)) await pruneOutbox();
+  }
+  // copia de seguridad diaria (por defecto a las 3 a. m.)
+  if (backupSupported() && process.env.BACKUP_DISABLED !== "1" && z.hour >= BACKUP_HOUR && (await claim("job:backup", z.ymd))) {
+    const b = await createBackup();
+    done.push(`copia de seguridad ${b.name} (${Math.round(b.size / 1024)} KB)`);
   }
   return done;
 }

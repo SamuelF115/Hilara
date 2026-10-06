@@ -38,6 +38,7 @@ import { Markdown } from "./Markdown";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Modal, inputCls, labelCls } from "./Modal";
 import { useProjects } from "@/lib/projectsClient";
+import { useLive } from "@/lib/liveClient";
 import {
   ProgressBar,
   ReviewNoteBanner,
@@ -146,6 +147,11 @@ export function TaskModal({
   useEffect(() => {
     load().catch((e) => setError((e as Error).message));
   }, [load]);
+  // en vivo: si otra persona cambia esta tarea, se actualiza (sin pisar lo que estás editando)
+  useLive("tasks", (d) => {
+    const ids = (d.taskIds as string[] | undefined) ?? [];
+    if (taskId && ids.includes(taskId)) load(false).catch(() => {});
+  });
 
   // líder con permiso sobre esta tarea (o que crea una)
   const leader = isLeaderRole(me?.role) && (isNew || !detail || detail.canManage);

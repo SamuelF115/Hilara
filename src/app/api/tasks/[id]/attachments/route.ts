@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { canToggleSubtask } from "@/lib/tasks";
 import { taskAccess } from "@/lib/projects";
 import { checkFile, cleanName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TASK } from "@/lib/attachments";
@@ -83,6 +84,7 @@ export async function POST(req: Request, { params }: Ctx) {
       });
       return loadTask(id, tx);
     });
+    tasksChanged([id], actor.id);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     // si algo falló después de guardar, no dejar archivos huérfanos

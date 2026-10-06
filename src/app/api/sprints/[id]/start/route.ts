@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { handleError, requireActor } from "@/lib/api";
+import { projectsChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { assertManageProject } from "@/lib/projects";
 import { getSprint, startSprint } from "@/lib/sprints";
@@ -17,6 +18,7 @@ export async function POST(req: Request, { params }: Ctx) {
       return startSprint(tx, id, actor.id);
     });
     await audit({ actor, action: "SPRINT_STARTED", target: { type: "sprint", id }, req, summary: `inició el sprint «${s.name}»` });
+    projectsChanged(s.projectId, actor.id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);

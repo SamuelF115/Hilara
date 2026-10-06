@@ -11,6 +11,7 @@ import { download, ExportButton, ImportModal } from "./ImportExport";
 import { isTyping, useOpenTaskRequests } from "@/lib/openTask";
 import { Avatar } from "./Avatar";
 import { CalendarView } from "./CalendarView";
+import { debounce, useLive, useLiveStatus } from "@/lib/liveClient";
 import { TimelineView } from "./TimelineView";
 import { SavedFilters, type FilterPayload } from "./SavedFilters";
 import { activeSprint, daysLeftLabel, fmtRange, loadView, saveView, useProjects, type BoardView } from "@/lib/projectsClient";
@@ -124,13 +125,23 @@ export function Board({ me: meUser }: { me: User }) {
     loadTasks();
   }, [loadUsers, loadTasks]);
 
-  // Refresco ligero para ver cambios de otros miembros del equipo
+  // En vivo: los cambios de otros aparecen al instante (si se corta, se refresca cada 15 s)
+  const live = useLiveStatus();
+  const dragRef = useRef<string | null>(null);
+  dragRef.current = dragId;
+  const refreshSoon = useMemo(() => debounce(() => !dragRef.current && loadTasks(), 350), [loadTasks]);
+  useLive("tasks", refreshSoon);
+  useLive("ready", refreshSoon);
+  useLive("projects", () => {
+    reloadProjects();
+    refreshSoon();
+  });
   useEffect(() => {
     const t = setInterval(() => {
-      if (!dragId && !openTaskId && !creatingIn && document.visibilityState === "visible") loadTasks();
-    }, 15000);
+      if (!dragId && document.visibilityState === "visible") loadTasks();
+    }, live ? 120_000 : 15_000);
     return () => clearInterval(t);
-  }, [dragId, openTaskId, creatingIn, loadTasks]);
+  }, [dragId, live, loadTasks]);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);

@@ -32,7 +32,9 @@ export type AuditAction =
   | "PROJECT_DELETED"
   | "SPRINT_STARTED"
   | "SPRINT_CLOSED"
-  | "PASSWORD_RESET_REQUESTED";
+  | "PASSWORD_RESET_REQUESTED"
+  | "BACKUP_CREATED"
+  | "BACKUP_DOWNLOADED";
 
 export function clientIp(req: Request | null | undefined) {
   if (!req) return null;

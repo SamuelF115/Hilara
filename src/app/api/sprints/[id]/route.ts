@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, requireActor, sprintUpdateSchema } from "@/lib/api";
+import { projectsChanged } from "@/lib/live";
 import { assertManageProject } from "@/lib/projects";
 import { checkDates, getSprint } from "@/lib/sprints";
 
@@ -27,6 +28,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       await tx.update(S).set(patch).where(eq(S.id, id));
       return (await tx.select().from(S).where(eq(S.id, id)).get())!;
     });
+    projectsChanged(sprint.projectId, actor.id);
     return NextResponse.json(sprint);
   } catch (err) {
     return handleError(err);
@@ -45,6 +47,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       await tx.update(schema.tasks).set({ sprintId: null }).where(and(eq(schema.tasks.sprintId, id)));
       await tx.delete(S).where(eq(S.id, id));
     });
+    projectsChanged(null, actor.id);
     return new NextResponse(null, { status: 204 });
   } catch (err) {
     return handleError(err);

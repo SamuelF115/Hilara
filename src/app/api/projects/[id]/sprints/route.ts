@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { handleError, requireActor, sprintSchema } from "@/lib/api";
+import { projectsChanged } from "@/lib/live";
 import { assertManageProject } from "@/lib/projects";
 import { checkDates, nextSprintName } from "@/lib/sprints";
 
@@ -27,6 +28,7 @@ export async function POST(req: Request, { params }: Ctx) {
         .returning();
       return s;
     });
+    projectsChanged(id, actor.id);
     return NextResponse.json(sprint, { status: 201 });
   } catch (err) {
     return handleError(err);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, loadTask, requireActor } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { assertManageTask } from "@/lib/projects";
 
 const { subtasks, activities } = schema;
@@ -25,6 +26,7 @@ export async function PUT(req: Request, { params }: Ctx) {
       await tx.insert(activities).values({ taskId: id, actorId: actor.id, type: "SUBTASK", message: "reordenó las subtareas" });
       return loadTask(id, tx);
     });
+    tasksChanged([id], actor.id);
     return NextResponse.json(task);
   } catch (err) {
     return handleError(err);

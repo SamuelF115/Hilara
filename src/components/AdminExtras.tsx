@@ -453,6 +453,7 @@ const AUDIT_GROUPS: [string, string, string[]][] = [
   ["security", "Accesos", ["LOGIN", "LOGIN_FAILED", "LOGOUT_ALL", "SESSION_REVOKED", "PASSWORD_CHANGED", "PASSWORD_RESET", "PASSWORD_RESET_REQUESTED", "USER_SESSIONS_CLOSED"]],
   ["team", "Equipo", ["USER_CREATED", "USER_UPDATED", "USER_ROLE", "USER_DISABLED", "USER_ENABLED", "USER_DELETED", "CAPACITY"]],
   ["data", "Datos", ["TASK_DELETED", "TASK_RESTORED", "TASK_PURGED", "TASKS_IMPORTED", "TAG_DELETED", "TEMPLATE_DELETED", "RECURRING_DELETED"]],
+  ["system", "Sistema", ["BACKUP_CREATED", "BACKUP_DOWNLOADED"]],
   ["projects", "Proyectos", ["PROJECT_CREATED", "PROJECT_UPDATED", "PROJECT_ARCHIVED", "PROJECT_DELETED", "SPRINT_STARTED", "SPRINT_CLOSED"]],
 ];
 const AUDIT_TONE: Record<string, string> = {
@@ -487,6 +488,8 @@ const AUDIT_LABEL: Record<string, string> = {
   TAG_DELETED: "Etiqueta",
   TEMPLATE_DELETED: "Plantilla",
   RECURRING_DELETED: "Recurrente",
+  BACKUP_CREATED: "Copia creada",
+  BACKUP_DOWNLOADED: "Copia descargada",
   PROJECT_CREATED: "Proyecto nuevo",
   PROJECT_UPDATED: "Proyecto",
   PROJECT_ARCHIVED: "Archivado",

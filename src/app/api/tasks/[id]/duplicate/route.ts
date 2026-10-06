@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, loadTask, notFound, requireActor, requireLeader } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { assigneeIdsOf, createTask } from "@/lib/tasks";
 import { assertManageTask } from "@/lib/projects";
 
@@ -51,6 +52,7 @@ export async function POST(req: Request, { params }: Ctx) {
       );
       return loadTask(newId, tx);
     });
+    tasksChanged([task?.id], actor.id);
     return NextResponse.json(task, { status: 201 });
   } catch (err) {
     return handleError(err);

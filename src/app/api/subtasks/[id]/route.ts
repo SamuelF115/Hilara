@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor, requireLeader, subtaskUpdateSchema } from "@/lib/api";
+import { tasksChanged } from "@/lib/live";
 import { recomputeStatus } from "@/lib/workflow";
 import { assertNotBlocked, canToggleSubtask, isTaskMember } from "@/lib/tasks";
 import { stopTimers } from "@/lib/timer";
@@ -65,6 +66,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       await recomputeStatus(tx, sub.taskId, actor.id);
       return loadTask(sub.taskId, tx);
     });
+    tasksChanged([task?.id], actor.id);
     return NextResponse.json(task);
   } catch (err) {
     return handleError(err);
@@ -90,6 +92,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       await recomputeStatus(tx, sub.taskId, actor.id);
       return loadTask(sub.taskId, tx);
     });
+    tasksChanged([task?.id], actor.id);
     return NextResponse.json(task);
   } catch (err) {
     return handleError(err);

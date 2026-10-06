@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, projectUpdateSchema, requireActor, requireAdmin } from "@/lib/api";
+import { projectsChanged } from "@/lib/live";
 import { audit } from "@/lib/audit";
 import { isAdminRole } from "@/lib/constants";
 import { assertManageProject, defaultProjectId, ensureProjectMembers, validUserIds } from "@/lib/projects";
@@ -71,6 +72,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         req,
         summary: `editó el proyecto «${project.name}»: ${changes.join("; ")}`,
       });
+    projectsChanged(id, actor.id);
     return NextResponse.json(project);
   } catch (err) {
     return handleError(err);
@@ -115,6 +117,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       req,
       summary: `borró el proyecto «${result.name}» (${result.moved} tareas pasaron a «General»)`,
     });
+    projectsChanged(id, actor.id);
     return NextResponse.json(result);
   } catch (err) {
     return handleError(err);

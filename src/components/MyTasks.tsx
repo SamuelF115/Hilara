@@ -10,6 +10,7 @@ import { Board } from "./Board";
 import { TaskModal } from "./TaskModal";
 import { useOpenTaskRequests } from "@/lib/openTask";
 import { ProgressBar } from "./Subtasks";
+import { debounce, useLive, useLiveStatus } from "@/lib/liveClient";
 
 const GROUPS: { status: Status; hint: string }[] = [
   { status: "IN_PROGRESS", hint: "Lo que estás haciendo ahora" },
@@ -63,12 +64,17 @@ export function MyTasks({ me }: { me: User }) {
     api<User[]>("/api/users").then(setUsers).catch(() => {});
   }, [load]);
 
+  // en vivo (y cada 15 s si la conexión se corta)
+  const live = useLiveStatus();
+  const refreshSoon = useMemo(() => debounce(() => load(), 350), [load]);
+  useLive("tasks", refreshSoon);
+  useLive("ready", refreshSoon);
   useEffect(() => {
     const t = setInterval(() => {
-      if (!openTaskId && document.visibilityState === "visible") load();
-    }, 15000);
+      if (document.visibilityState === "visible") load();
+    }, live ? 120_000 : 15_000);
     return () => clearInterval(t);
-  }, [openTaskId, load]);
+  }, [live, load]);
 
   const today = localToday();
   const weekEnd = addDays(today, 7);
