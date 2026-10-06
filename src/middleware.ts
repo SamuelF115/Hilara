@@ -13,5 +13,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // todas las páginas excepto login, setup, API y archivos estáticos
-  matcher: ["/((?!login|setup|api|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/).*)"],
+  matcher: ["/((?!login|setup|olvide-clave|restablecer|api|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/).*)"],
 };

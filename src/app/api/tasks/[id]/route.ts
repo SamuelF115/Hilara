@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import {
   requireActor,
   handleError,
+  HttpError,
   isLeader,
   loadTask,
   notFound,
@@ -96,6 +97,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
         });
       if (data.dueDate !== undefined && data.dueDate !== before.dueDate)
         logs.push({ type: "UPDATED", message: `cambió vencimiento: ${fmtDate(before.dueDate)} → ${fmtDate(data.dueDate)}` });
+      if (data.startDate !== undefined && data.startDate !== before.startDate)
+        logs.push({ type: "UPDATED", message: `cambió inicio: ${fmtDate(before.startDate)} → ${fmtDate(data.startDate)}` });
+      const start = data.startDate !== undefined ? data.startDate : before.startDate;
+      const due = data.dueDate !== undefined ? data.dueDate : before.dueDate;
+      if (start && due && start > due) throw new HttpError(400, "La fecha de inicio no puede ser posterior al vencimiento");
       if (data.size !== undefined && data.size !== before.size)
         logs.push({ type: "UPDATED", message: `cambió el tamaño a ${data.size ?? "sin tamaño"}` });
 

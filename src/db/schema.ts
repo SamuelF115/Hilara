@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const id = () =>
   text("id")
@@ -35,6 +35,8 @@ export const users = sqliteTable("users", {
   onboardedAt: integer("onboarded_at", { mode: "timestamp_ms" }),
   /** horas disponibles por semana (para Carga vs. capacidad); null = 40 */
   weeklyHours: real("weekly_hours"),
+  /** JSON: qué correos quiere recibir (null = todos) */
+  emailPrefs: text("email_prefs"),
   createdAt: createdAt(),
 });
 
@@ -115,6 +117,8 @@ export const tasks = sqliteTable(
     priority: text("priority").notNull().default("MEDIUM"),
     /** Fecha sin hora: "YYYY-MM-DD" */
     dueDate: text("due_date"),
+    /** Fecha de inicio planeada (para el cronograma), "YYYY-MM-DD" */
+    startDate: text("start_date"),
     position: real("position").notNull().default(0),
     /** Primera vez que pasó a "En curso" (para medir tiempo de ciclo) */
     startedAt: integer("started_at", { mode: "timestamp_ms" }),
@@ -314,6 +318,62 @@ export const auditLogs = sqliteTable(
 );
 
 /** Marcas de migraciones de datos ya aplicadas */
+/** Cola y registro de correos (se envían en segundo plano) */
+export const emailOutbox = sqliteTable(
+  "email_outbox",
+  {
+    id: id(),
+    toEmail: text("to_email").notNull(),
+    toUserId: text("to_user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    subject: text("subject").notNull(),
+    html: text("html").notNull(),
+    text: text("text").notNull(),
+    /** PENDING | SENT | FAILED | LOGGED (sin SMTP configurado: solo se guarda) */
+    status: text("status").notNull().default("PENDING"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    sendAfter: integer("send_after", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    sentAt: integer("sent_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("email_outbox_status_idx").on(t.status, t.sendAfter), index("email_outbox_created_idx").on(t.createdAt)],
+);
+
+/** Enlaces para crear una contraseña nueva (se guarda solo el hash del token) */
+export const passwordResets = sqliteTable(
+  "password_resets",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    ip: text("ip"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("password_resets_token_unique").on(t.tokenHash), index("password_resets_user_idx").on(t.userId)],
+);
+
+/** Filtros guardados del tablero (personales o compartidos con el equipo) */
+export const savedFilters = sqliteTable(
+  "saved_filters",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+    /** JSON: { projectId, sprint, filters } */
+    payload: text("payload").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_filters_user_idx").on(t.userId)],
+);
+
 export const appMeta = sqliteTable("app_meta", {
   key: text("key").primaryKey(),
   value: text("value"),
@@ -429,6 +489,9 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   task: one(tasks, { fields: [notifications.taskId], references: [tasks.id] }),
 }));
 
+export const savedFiltersRelations = relations(savedFilters, ({ one }) => ({
+  user: one(users, { fields: [savedFilters.userId], references: [users.id] }),
+}));
 export const projectsRelations = relations(projects, ({ many }) => ({
   members: many(projectMembers),
   sprints: many(sprints),

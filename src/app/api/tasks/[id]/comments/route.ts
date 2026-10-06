@@ -47,6 +47,7 @@ export async function POST(req: Request, { params }: Ctx) {
           tx,
           mentioned.filter((m) => allowed.has(m)),
           { type: "MENTION", taskId: id, actorId: actor.id, message: `te mencionó en «${task.title}»: ${snippet}` },
+          { detail: plainMentions(body).slice(0, 1500) },
         );
       }
       return tx.query.comments.findFirst({ where: eq(comments.id, c.id), with: { author: publicUser } });

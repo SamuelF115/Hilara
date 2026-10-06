@@ -5,7 +5,7 @@ import { db, schema, type Tx } from "@/db";
 import { PRIORITIES, ROLES, SIZES, STATUSES, isAdminRole, isLeaderRole } from "./constants";
 import { getSessionUser, type SessionUser } from "./auth";
 import { logError } from "./errors";
-import { PASSWORD_MIN } from "./password";
+import { PASSWORD_MAX, PASSWORD_MIN, checkPassword, type PasswordContext } from "./passwordPolicy";
 
 export type Actor = SessionUser;
 
@@ -119,6 +119,7 @@ export const taskCreateSchema = z.object({
   description: z.string().max(20000).optional().default(""),
   priority: z.enum(PRIORITIES).optional().default("MEDIUM"),
   dueDate: dateField.optional(),
+  startDate: dateField.optional(),
   /** compatibilidad: un solo responsable */
   assigneeId: z.string().nullable().optional(),
   assigneeIds: z.array(z.string()).max(20).optional(),
@@ -140,6 +141,7 @@ export const taskUpdateSchema = z.object({
   description: z.string().max(20000).optional(),
   priority: z.enum(PRIORITIES).optional(),
   dueDate: dateField.optional(),
+  startDate: dateField.optional(),
   assigneeId: z.string().nullable().optional(),
   assigneeIds: z.array(z.string()).max(20).optional(),
   size: z.enum(SIZES).nullable().optional(),
@@ -191,7 +193,13 @@ export const userSchema = z.object({
 export const passwordSchema = z
   .string()
   .min(PASSWORD_MIN, `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres`)
-  .max(128, "Contraseña demasiado larga");
+  .max(PASSWORD_MAX, "Contraseña demasiado larga");
+
+/** Aplica la política de contraseñas (400 con el motivo). */
+export function assertPasswordPolicy(pw: string, ctx: PasswordContext) {
+  const r = checkPassword(pw, ctx);
+  if (!r.ok) throw new HttpError(400, r.error!);
+}
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Email inválido"),

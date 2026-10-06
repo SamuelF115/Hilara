@@ -4,6 +4,21 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { inputCls, labelCls } from "./Modal";
+import { checkPassword, PASSWORD_MIN, type PasswordContext } from "@/lib/passwordPolicy";
+
+/** Reglas de la contraseña, en vivo (✓ / ·). */
+export function PasswordRules({ password, ctx }: { password: string; ctx?: PasswordContext }) {
+  const { rules } = checkPassword(password, ctx);
+  return (
+    <ul className="mt-1.5 grid grid-cols-1 gap-0.5 text-xs sm:grid-cols-2" aria-live="polite">
+      {rules.map((r) => (
+        <li key={r.id} className={r.ok ? "text-emerald-700" : password ? "text-slate-500" : "text-slate-400"}>
+          {r.ok ? "✓" : "·"} {r.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -108,7 +123,11 @@ export function LoginForm() {
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <SubmitButton busy={busy}>Entrar</SubmitButton>
-      <p className="text-center text-xs text-slate-500">¿Olvidaste tu contraseña? Pide a un líder que la restablezca.</p>
+      <p className="text-center text-xs text-slate-500">
+        <a href="/olvide-clave" className="font-medium text-indigo-600 hover:underline">
+          ¿Olvidaste tu contraseña?
+        </a>
+      </p>
     </form>
   );
 }
@@ -126,6 +145,8 @@ export function SetupForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (form.password !== form.confirm) return setError("Las contraseñas no coinciden");
+    const pc = checkPassword(form.password, { name: form.name, email: form.email });
+    if (!pc.ok) return setError(pc.error);
     setBusy(true);
     setError(null);
     try {
@@ -155,12 +176,13 @@ export function SetupForm() {
         </p>
       </div>
       <div>
-        <label className={labelCls}>Contraseña (mín. 8 caracteres)</label>
-        <PasswordInput required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
+        <label className={labelCls}>Contraseña</label>
+        <PasswordInput required minLength={PASSWORD_MIN} autoComplete="new-password" value={form.password} onChange={set("password")} />
+        <PasswordRules password={form.password} ctx={{ name: form.name, email: form.email }} />
       </div>
       <div>
         <label className={labelCls}>Repite la contraseña</label>
-        <PasswordInput required minLength={8} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
+        <PasswordInput required minLength={PASSWORD_MIN} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <SubmitButton busy={busy}>Crear cuenta de líder</SubmitButton>
@@ -170,7 +192,7 @@ export function SetupForm() {
 
 // ─── Cambio de contraseña (obligatorio o desde el perfil) ───────────────────
 
-export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
+export function ChangePasswordForm({ forced = false, user }: { forced?: boolean; user?: PasswordContext }) {
   const router = useRouter();
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirm: "" });
   const [busy, setBusy] = useState(false);
@@ -182,6 +204,8 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (form.newPassword !== form.confirm) return setError("Las contraseñas nuevas no coinciden");
+    const pc = checkPassword(form.newPassword, user);
+    if (!pc.ok) return setError(pc.error);
     setBusy(true);
     setError(null);
     try {
@@ -216,12 +240,13 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
         />
       </div>
       <div>
-        <label className={labelCls}>Nueva contraseña (mín. 8 caracteres)</label>
-        <PasswordInput required minLength={8} autoComplete="new-password" value={form.newPassword} onChange={set("newPassword")} />
+        <label className={labelCls}>Nueva contraseña</label>
+        <PasswordInput required minLength={PASSWORD_MIN} autoComplete="new-password" value={form.newPassword} onChange={set("newPassword")} />
+        <PasswordRules password={form.newPassword} ctx={user} />
       </div>
       <div>
         <label className={labelCls}>Repite la nueva contraseña</label>
-        <PasswordInput required minLength={8} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
+        <PasswordInput required minLength={PASSWORD_MIN} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {done && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Contraseña actualizada.</p>}
@@ -244,5 +269,118 @@ export function LogoutLink() {
     >
       Cerrar sesión
     </button>
+  );
+}
+
+// ─── Recuperar contraseña por correo ────────────────────────────────────────
+
+export function ForgotPasswordForm({ mailEnabled }: { mailEnabled: boolean }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) });
+      setSent(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!mailEnabled)
+    return (
+      <div className="space-y-4 text-sm text-slate-600">
+        <p>El envío de correos aún no está configurado en esta instalación. Pide a un administrador que restablezca tu contraseña desde Administración.</p>
+        <a href="/login" className="block text-center text-xs font-medium text-indigo-600 hover:underline">
+          Volver a iniciar sesión
+        </a>
+      </div>
+    );
+  if (sent)
+    return (
+      <div className="space-y-4 text-sm">
+        <p className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-800">
+          Si <strong>{email}</strong> tiene una cuenta, te enviamos un enlace para crear una contraseña nueva. Revisa tu correo (y la carpeta de spam). El enlace vale 1
+          hora.
+        </p>
+        <a href="/login" className="block text-center text-xs font-medium text-indigo-600 hover:underline">
+          Volver a iniciar sesión
+        </a>
+      </div>
+    );
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <label className={labelCls} htmlFor="email">
+          Email de tu cuenta
+        </label>
+        <input id="email" type="email" required autoFocus autoComplete="username" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <SubmitButton busy={busy}>Enviarme el enlace</SubmitButton>
+      <a href="/login" className="block text-center text-xs text-slate-500 hover:text-slate-800">
+        Volver a iniciar sesión
+      </a>
+    </form>
+  );
+}
+
+export function ResetPasswordForm({ token, user }: { token: string; user: { name: string; email: string } }) {
+  const router = useRouter();
+  const [form, setForm] = useState({ password: "", confirm: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (form.password !== form.confirm) return setError("Las contraseñas no coinciden");
+    const pc = checkPassword(form.password, user);
+    if (!pc.ok) return setError(pc.error);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ redirect: string }>("/api/auth/reset", { method: "POST", body: JSON.stringify({ token, password: form.password }) });
+      router.replace(res.redirect);
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <label className={labelCls}>Nueva contraseña</label>
+        <PasswordInput
+          required
+          autoFocus
+          minLength={PASSWORD_MIN}
+          autoComplete="new-password"
+          value={form.password}
+          onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+        />
+        <PasswordRules password={form.password} ctx={user} />
+      </div>
+      <div>
+        <label className={labelCls}>Repite la contraseña</label>
+        <PasswordInput
+          required
+          minLength={PASSWORD_MIN}
+          autoComplete="new-password"
+          value={form.confirm}
+          onChange={(e) => setForm((f) => ({ ...f, confirm: e.target.value }))}
+        />
+      </div>
+      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <SubmitButton busy={busy}>Guardar y entrar</SubmitButton>
+    </form>
   );
 }

@@ -309,6 +309,25 @@ async function main() {
       .where(eq(tasks.id, t.id));
     await db.update(activities).set({ createdAt: new Date(Date.now() - 6 * DAY) }).where(eq(activities.taskId, t.id));
   }
+  // fechas de inicio y fin para el cronograma
+  const plan2: Record<string, [number, number]> = {
+    "Definir alcance del MVP": [-10, -3],
+    "Diseñar modelo de datos": [-4, 1],
+    "Configurar CI/CD": [-3, -1],
+    "Pantalla de login": [0, 5],
+    "Documentar API": [6, 9],
+  };
+  for (const [i, t] of created.entries()) {
+    const d = plan2[seedTasks[i].title];
+    if (d) await db.update(tasks).set({ startDate: isoDay(d[0]), dueDate: isoDay(d[1]) }).where(eq(tasks.id, t.id));
+  }
+  // un filtro compartido de ejemplo
+  await db.insert(schema.savedFilters).values({
+    userId: ana.id,
+    name: "Urgentes y altas",
+    shared: true,
+    payload: JSON.stringify({ projectId: "", sprint: "all", filters: { assigneeId: "", priority: "URGENT", q: "", mine: false, tagId: "", due: "" } }),
+  });
 
   // Plantilla y tarea recurrente de ejemplo
   await db.insert(schema.taskTemplates).values({

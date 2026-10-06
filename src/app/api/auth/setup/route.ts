@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { assertSameOrigin, handleError, HttpError, setupSchema } from "@/lib/api";
+import { assertPasswordPolicy, assertSameOrigin, handleError, HttpError, setupSchema } from "@/lib/api";
 import { createSession, hasAnyAccount, hashPassword } from "@/lib/auth";
 
 const { users } = schema;
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
     assertSameOrigin(req);
     if (await hasAnyAccount()) throw new HttpError(403, "La configuración inicial ya se hizo. Inicia sesión.");
     const { name, email, password } = setupSchema.parse(await req.json());
+    assertPasswordPolicy(password, { name, email });
     const passwordHash = await hashPassword(password);
 
     const existing = await db.query.users.findFirst({ where: eq(users.email, email) });

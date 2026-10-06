@@ -10,10 +10,26 @@ import { TaskModal } from "./TaskModal";
 import { download, ExportButton, ImportModal } from "./ImportExport";
 import { isTyping, useOpenTaskRequests } from "@/lib/openTask";
 import { Avatar } from "./Avatar";
+import { CalendarView } from "./CalendarView";
+import { TimelineView } from "./TimelineView";
+import { SavedFilters, type FilterPayload } from "./SavedFilters";
 import { activeSprint, daysLeftLabel, fmtRange, loadView, saveView, useProjects, type BoardView } from "@/lib/projectsClient";
 
-type Filters = { assigneeId: string; priority: string; q: string; mine: boolean; tagId: string };
-const NO_FILTERS: Filters = { assigneeId: "", priority: "", q: "", mine: false, tagId: "" };
+type Filters = { assigneeId: string; priority: string; q: string; mine: boolean; tagId: string; due: string };
+const NO_FILTERS: Filters = { assigneeId: "", priority: "", q: "", mine: false, tagId: "", due: "" };
+
+type Layout = "board" | "calendar" | "timeline";
+const LAYOUT_PARAM: Record<Layout, string> = { board: "", calendar: "calendario", timeline: "cronograma" };
+const LAYOUTS: [Layout, string, string][] = [
+  ["board", "Tablero", "T"],
+  ["calendar", "Calendario", "C"],
+  ["timeline", "Cronograma", "L"],
+];
+function localDay(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 /** Tarea hecha hace más de ARCHIVE_AFTER_DAYS → archivada (se oculta del tablero). */
 function isArchived(t: Task) {
@@ -34,6 +50,27 @@ export function Board({ me: meUser }: { me: User }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [layout, setLayoutState] = useState<Layout>("board");
+  const setLayout = useCallback((l: Layout) => {
+    setLayoutState(l);
+    const url = new URL(window.location.href);
+    if (LAYOUT_PARAM[l]) url.searchParams.set("vista", LAYOUT_PARAM[l]);
+    else url.searchParams.delete("vista");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
+  // ?vista=calendario|cronograma y ?persona=<id> (desde la búsqueda)
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const v = url.searchParams.get("vista");
+    if (v === "calendario") setLayoutState("calendar");
+    else if (v === "cronograma") setLayoutState("timeline");
+    const persona = url.searchParams.get("persona");
+    if (persona) {
+      setFilters((f) => ({ ...f, assigneeId: persona, mine: false }));
+      url.searchParams.delete("persona");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,11 +153,17 @@ export function Board({ me: meUser }: { me: User }) {
       } else if ((e.key === "n" || e.key === "N") && leader) {
         e.preventDefault();
         setCreatingIn("TODO");
+      } else {
+        const hit = LAYOUTS.find(([, , k]) => k === e.key.toUpperCase());
+        if (hit) {
+          e.preventDefault();
+          setLayout(hit[0]);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [leader, openTaskId, creatingIn]);
+  }, [leader, openTaskId, creatingIn, setLayout]);
 
   const [showArchived, setShowArchived] = useState(false);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -141,6 +184,8 @@ export function Board({ me: meUser }: { me: User }) {
   }, [tasks, view, projects]);
 
   const archivedCount = useMemo(() => scoped.filter(isArchived).length, [scoped]);
+  const today = localDay();
+  const weekEnd = localDay(7);
   const visible = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
     return scoped.filter((t) => {
@@ -151,10 +196,35 @@ export function Board({ me: meUser }: { me: User }) {
       if (filters.assigneeId === "unassigned" && t.assignees.length) return false;
       if (filters.assigneeId && filters.assigneeId !== "unassigned" && !has(filters.assigneeId)) return false;
       if (filters.priority && t.priority !== filters.priority) return false;
+      if (filters.due === "overdue" && !isOverdue(t.dueDate, t.status)) return false;
+      if (filters.due === "week" && (!t.dueDate || t.status === "DONE" || t.dueDate < today || t.dueDate > weekEnd)) return false;
+      if (filters.due === "none" && t.dueDate) return false;
       if (q && !t.title.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [scoped, filters, me, showArchived]);
+  }, [scoped, filters, me, showArchived, today, weekEnd]);
+
+  /** Cambiar fechas desde el calendario o el cronograma (optimista). */
+  const reschedule = useCallback(
+    async (t: Task, dates: { startDate?: string | null; dueDate?: string | null }) => {
+      setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, ...dates } : x)));
+      try {
+        await api(`/api/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify(dates) });
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        loadTasks();
+      }
+    },
+    [loadTasks],
+  );
+
+  const currentFilter: FilterPayload = { projectId: view.projectId, sprint: view.sprint, filters };
+  function applyFilter(p: FilterPayload) {
+    const projectOk = !p.projectId || projects?.some((x) => x.id === p.projectId);
+    setView({ projectId: projectOk ? p.projectId : "", sprint: projectOk ? p.sprint : "all" });
+    setFilters({ ...NO_FILTERS, ...p.filters });
+  }
 
   const columns = useMemo(() => {
     const map = Object.fromEntries(STATUSES.map((s) => [s, [] as Task[]])) as Record<Status, Task[]>;
@@ -232,7 +302,20 @@ export function Board({ me: meUser }: { me: User }) {
     <div className="flex flex-1 flex-col">
       <div className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-4 pt-3">
-          <h1 className="text-base font-semibold">{leader ? "Tablero" : "Mi tablero"}</h1>
+          <div className="flex rounded-md bg-slate-200/70 p-0.5 text-sm" role="radiogroup" aria-label="Vista">
+            {LAYOUTS.map(([l, label, key]) => (
+              <button
+                key={l}
+                role="radio"
+                aria-checked={layout === l}
+                onClick={() => setLayout(l)}
+                title={`${label} (atajo: ${key})`}
+                className={`rounded px-2.5 py-0.5 ${layout === l ? "bg-white font-semibold shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {projects && projects.length > 0 && (
             <div className="flex items-center gap-1.5">
               <select
@@ -271,7 +354,7 @@ export function Board({ me: meUser }: { me: User }) {
             </div>
           )}
           <span
-            className="hidden text-xs text-slate-400 lg:inline"
+            className="hidden text-xs text-slate-400 2xl:inline"
             title="Por hacer → En curso al marcar la primera subtarea → En revisión al completarlas todas → Hecho cuando el líder aprueba"
           >
             ⓘ El estado avanza solo con las subtareas
@@ -368,7 +451,19 @@ export function Board({ me: meUser }: { me: User }) {
             Mis tareas
           </label>
           )}
-          {(filters.q || filters.assigneeId || filters.priority || filters.mine || filters.tagId) && (
+          <select
+            value={filters.due}
+            onChange={(e) => setFilters((f) => ({ ...f, due: e.target.value }))}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            aria-label="Vencimiento"
+          >
+            <option value="">Cualquier fecha</option>
+            <option value="overdue">Vencidas</option>
+            <option value="week">Vencen en 7 días</option>
+            <option value="none">Sin fecha</option>
+          </select>
+          <SavedFilters current={currentFilter} onApply={applyFilter} canShare={leader} isAdmin={meUser.role === "ADMIN"} />
+          {(filters.q || filters.assigneeId || filters.priority || filters.mine || filters.tagId || filters.due) && (
             <button
               onClick={() => setFilters(NO_FILTERS)}
               className="text-sm text-indigo-600 hover:underline"
@@ -417,6 +512,27 @@ export function Board({ me: meUser }: { me: User }) {
       <main className="mx-auto w-full max-w-[1400px] flex-1 overflow-x-auto px-4 py-4">
         {loading ? (
           <p className="text-sm text-slate-500">Cargando…</p>
+        ) : layout === "calendar" ? (
+          <CalendarView
+            tasks={visible}
+            onOpen={setOpenTaskId}
+            canEdit={(t) => leader && canManage(t)}
+            onReschedule={leader ? (t, due) => reschedule(t, { dueDate: due, ...(due && t.startDate && t.startDate > due ? { startDate: due } : {}) }) : undefined}
+            highlight={
+              project && current && (view.sprint === "active" || view.sprint === current.id)
+                ? { start: current.startDate, end: current.endDate, label: current.name }
+                : null
+            }
+          />
+        ) : layout === "timeline" ? (
+          <TimelineView
+            tasks={visible}
+            projects={projects ?? []}
+            projectId={view.projectId}
+            onOpen={setOpenTaskId}
+            canEdit={(t) => leader && canManage(t)}
+            onReschedule={leader ? (t, d) => reschedule(t, d) : undefined}
+          />
         ) : (
           <div className="grid min-w-[1000px] grid-cols-4 gap-4">
             {STATUSES.map((status) => (

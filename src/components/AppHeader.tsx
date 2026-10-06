@@ -11,6 +11,7 @@ import { Avatar } from "./Avatar";
 import { RunningTimerPill } from "./Timer";
 import { NotificationBell, Onboarding, ShortcutsHelp, useHelpShortcut } from "./HeaderExtras";
 import { useTheme, type ThemePref } from "@/lib/theme";
+import { SearchPalette, useSearchShortcut } from "./SearchPalette";
 
 export function AppHeader({ user }: { user: User }) {
   const pathname = usePathname();
@@ -23,6 +24,8 @@ export function AppHeader({ user }: { user: User }) {
   const [guide, setGuide] = useState(!user.onboardedAt);
   const openHelp = useCallback(() => setHelp(true), []);
   useHelpShortcut(openHelp);
+  const [search, setSearch] = useState(false);
+  useSearchShortcut(useCallback(() => setSearch(true), []));
 
   function finishGuide() {
     setGuide(false);
@@ -80,6 +83,16 @@ export function AppHeader({ user }: { user: User }) {
         </nav>
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSearch(true)}
+            className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1 text-sm text-slate-500 hover:border-slate-300 hover:text-slate-700"
+            aria-label="Buscar (Ctrl+K)"
+          >
+            <span aria-hidden>⌕</span>
+            <span className="hidden lg:inline">Buscar</span>
+            <kbd className="hidden rounded border border-slate-300 px-1 font-mono text-[10px] lg:inline">Ctrl K</kbd>
+          </button>
           <RunningTimerPill href={leader ? "/" : "/mis-tareas"} />
           <NotificationBell user={user} />
         </div>
@@ -156,6 +169,7 @@ export function AppHeader({ user }: { user: User }) {
           )}
         </div>
       </div>
+      {search && <SearchPalette me={user} onClose={() => setSearch(false)} />}
       {help && <ShortcutsHelp leader={leader} onClose={() => setHelp(false)} />}
       {guide && !help && <Onboarding role={user.role} onDone={finishGuide} />}
     </header>

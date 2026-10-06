@@ -21,7 +21,9 @@ npm run dev               # http://localhost:3000
 
 - **Primera vez:** si ninguna cuenta tiene contraseña, la app abre `/setup` para crear el primer **líder**. Si usas un email que ya existe en el equipo, ese usuario pasa a ser líder.
 - **Alta de personas:** un líder las agrega en **Administración** → se genera una **contraseña temporal** (se muestra una sola vez). En su primer ingreso la persona debe cambiarla.
-- **Olvido de contraseña:** un líder pulsa **Restablecer clave** → nueva clave temporal y se cierran sus sesiones.
+- **Olvido de contraseña:** «¿Olvidaste tu contraseña?» en el login envía un enlace por correo (vale 1 hora, un solo uso; cierra las demás sesiones). Sin correo configurado, un administrador pulsa **Restablecer clave** → nueva clave temporal.
+- **Invitación:** con correo configurado, al agregar a alguien también recibe un enlace para crear su propia contraseña (vale 72 horas).
+- **Política de contraseñas:** mínimo 8 caracteres, letras y números, no puede ser una contraseña común ni contener tu nombre o correo. Los formularios muestran cada regla en vivo.
 - Datos demo (`npm run setup` con base vacía): `ana@equipo.dev` (administradora), `carlos@equipo.dev` (líder), `luis@equipo.dev`, `sofia@equipo.dev` — contraseña `demo1234`.
 
 ### Vistas
@@ -90,6 +92,26 @@ npm run dev               # http://localhost:3000
 - **Sprints** (por proyecto): se planean con nombre, objetivo y fechas; se agregan tareas desde el campo «Sprint» de cada tarea; «Iniciar» (uno en curso por proyecto) y «Cerrar». Al cerrar se guarda un **resumen** (hecho, pendiente, puntos, si se cerró tarde) y las tareas sin terminar pasan a un sprint planeado, a uno nuevo con la misma duración o al backlog.
 - **Burndown** por sprint, proyecto o etiqueta (Métricas y página de Proyectos). Métricas, capacidad, exportación y resumen con IA se pueden filtrar por proyecto.
 - Archivar un proyecto lo oculta de las listas; borrarlo (solo administrador) mueve sus tareas a «General».
+
+## Calendario, cronograma, filtros y búsqueda
+
+- **Vistas del tablero**: arriba a la izquierda, «Tablero · Calendario · Cronograma» (atajos `T`, `C`, `L`). Las tres usan el mismo proyecto, sprint y filtros.
+- **Calendario** (mes o semana): cada tarea aparece el día que vence, con el color de su proyecto. Los líderes la arrastran a otro día para cambiar el vencimiento, o a la columna «Sin fecha». En la vista de sprint se sombrean sus días.
+- **Cronograma (Gantt)**: barras desde la **fecha de inicio** (campo nuevo y opcional de la tarea) hasta el vencimiento, agrupadas por sprint (un proyecto) o por proyecto (todos). Relleno = avance de subtareas, borde rojo = vencida, flechas = dependencias (roja si empieza antes de que termine aquello de lo que depende). Los líderes arrastran la barra para moverla o estiran sus bordes para cambiar inicio o fin.
+- **Filtro por vencimiento**: vencidas, vencen en 7 días o sin fecha.
+- **Filtros guardados** (★): guarda la vista actual (proyecto, sprint y filtros) con un nombre. Cada persona tiene los suyos; un líder puede marcar «Compartir con el equipo». Borra quien lo creó (los compartidos también un administrador).
+- **Búsqueda global** (`Ctrl+K` o «Buscar» en la cabecera, desde cualquier página): tareas, subtareas, comentarios, nombres de archivos, proyectos y personas. Solo muestra lo que cada quien puede ver. Enter abre la tarea; una persona abre el tablero filtrado por ella.
+
+## Correos
+
+- **Avisos por correo** (además de la campana): te asignaron una tarea, lista para revisión (líderes del proyecto), aprobada / cambios pedidos, te mencionaron.
+- **Recordatorio diario** (7 a. m.): un solo correo con lo que vence mañana, lo que vence hoy y lo que se venció ayer. También sale en la campana.
+- **Resumen semanal** (lunes 7 a. m.): a los líderes, el avance de cada proyecto (hechas, nuevas, vencidas, por revisar, sprint en curso); a todos, sus tareas de la semana.
+- Cada persona elige qué correos recibe en **Mi perfil → Correos**.
+- **Administración → Correo** (administradores): estado de la configuración, «Enviarme un correo de prueba», generar recordatorios o resumen al momento, reintentar fallidos y vista previa de los últimos correos.
+- Los correos se envían en segundo plano (cola con reintentos: 1, 5, 30 y 120 minutos) y se guardan 90 días.
+- **Configuración** en `.env` (ver `.env.example`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` y `APP_URL`. Sirve el correo de Hostinger (`smtp.hostinger.com`, 465) o un servicio de envío como Brevo o Resend. Sin `SMTP_HOST` no se envía nada: los correos quedan en Administración → Correo para revisarlos.
+- Horario: `APP_TIMEZONE` (por defecto `America/Bogota`) y `REMINDER_HOUR` (por defecto 7). Las tareas programadas corren dentro de la app (`src/instrumentation.ts`): si la app estuvo apagada a esa hora, salen al encenderla ese mismo día.
 
 ## Más funciones
 

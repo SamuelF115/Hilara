@@ -450,7 +450,7 @@ type AuditRow = {
 
 const AUDIT_GROUPS: [string, string, string[]][] = [
   ["", "Todo", []],
-  ["security", "Accesos", ["LOGIN", "LOGIN_FAILED", "LOGOUT_ALL", "SESSION_REVOKED", "PASSWORD_CHANGED", "PASSWORD_RESET", "USER_SESSIONS_CLOSED"]],
+  ["security", "Accesos", ["LOGIN", "LOGIN_FAILED", "LOGOUT_ALL", "SESSION_REVOKED", "PASSWORD_CHANGED", "PASSWORD_RESET", "PASSWORD_RESET_REQUESTED", "USER_SESSIONS_CLOSED"]],
   ["team", "Equipo", ["USER_CREATED", "USER_UPDATED", "USER_ROLE", "USER_DISABLED", "USER_ENABLED", "USER_DELETED", "CAPACITY"]],
   ["data", "Datos", ["TASK_DELETED", "TASK_RESTORED", "TASK_PURGED", "TASKS_IMPORTED", "TAG_DELETED", "TEMPLATE_DELETED", "RECURRING_DELETED"]],
   ["projects", "Proyectos", ["PROJECT_CREATED", "PROJECT_UPDATED", "PROJECT_ARCHIVED", "PROJECT_DELETED", "SPRINT_STARTED", "SPRINT_CLOSED"]],
@@ -471,6 +471,7 @@ const AUDIT_LABEL: Record<string, string> = {
   SESSION_REVOKED: "Cerró sesión",
   PASSWORD_CHANGED: "Cambio de clave",
   PASSWORD_RESET: "Clave restablecida",
+  PASSWORD_RESET_REQUESTED: "Pidió enlace",
   USER_SESSIONS_CLOSED: "Sesiones cerradas",
   USER_CREATED: "Alta",
   USER_UPDATED: "Edición",
@@ -570,7 +571,7 @@ export function AuditLog() {
                 {r.ip && <span className="font-mono text-[10px]">· {r.ip}</span>}
               </p>
               <p className="mt-0.5 text-sm">
-                {r.actorName && !["LOGIN", "LOGIN_FAILED", "PASSWORD_CHANGED", "LOGOUT_ALL", "SESSION_REVOKED"].includes(r.action) && (
+                {r.actorName && !["LOGIN", "LOGIN_FAILED", "PASSWORD_CHANGED", "PASSWORD_RESET_REQUESTED", "LOGOUT_ALL", "SESSION_REVOKED"].includes(r.action) && (
                   <strong className="font-medium">{r.actorName} </strong>
                 )}
                 {r.summary}

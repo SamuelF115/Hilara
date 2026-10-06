@@ -153,6 +153,7 @@ export type NewTaskInput = {
   description?: string;
   priority?: string;
   dueDate?: string | null;
+  startDate?: string | null;
   size?: string | null;
   assigneeIds?: string[];
   tagIds?: string[];
@@ -180,6 +181,7 @@ export async function createTask(conn: Conn, actorId: string | null, input: NewT
       description: input.description ?? "",
       priority: input.priority ?? "MEDIUM",
       dueDate: input.dueDate ?? null,
+      startDate: input.startDate ?? null,
       size: input.size ?? null,
       status: "TODO",
       position: await nextPosition("TODO", conn),

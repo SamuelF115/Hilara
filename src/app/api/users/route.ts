@@ -6,6 +6,8 @@ import { generateTempPassword, hashPassword } from "@/lib/auth";
 import { ROLE_LABELS, USER_COLORS, type Role } from "@/lib/constants";
 import { audit } from "@/lib/audit";
 import { defaultProjectId, ensureProjectMembers } from "@/lib/projects";
+import { mailConfig } from "@/lib/mail";
+import { sendInviteEmail } from "@/lib/resets";
 
 const { users, tasks } = schema;
 
@@ -72,6 +74,9 @@ export async function POST(req: Request) {
       .returning({ id: users.id, name: users.name, email: users.email, role: users.role, color: users.color });
     // todo el equipo está en «General»
     await ensureProjectMembers(db, await defaultProjectId(), [user.id]);
+    // con correo configurado: invitación con enlace para crear su contraseña
+    const invited = mailConfig().enabled;
+    if (invited) await sendInviteEmail(db, user, actor.name);
     await audit({
       actor,
       action: "USER_CREATED",
@@ -79,7 +84,7 @@ export async function POST(req: Request) {
       req,
       summary: `agregó a ${user.name} (${user.email}) como ${ROLE_LABELS[user.role as Role] ?? user.role}`,
     });
-    return NextResponse.json({ user, tempPassword }, { status: 201 });
+    return NextResponse.json({ user, tempPassword, invited }, { status: 201 });
   } catch (err) {
     return handleError(err);
   }

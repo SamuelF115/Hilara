@@ -6,10 +6,11 @@ import { api, isOverdue, timeAgo } from "@/lib/client";
 import type { Task, User } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { Modal, inputCls, labelCls } from "./Modal";
+import { MailAdmin } from "./MailAdmin";
 import { AuditLog, ErrorMonitor, RecurringManager, TagManager, TemplateManager, TrashManager } from "./AdminExtras";
 
 type Editing = { mode: "new" } | { mode: "edit"; user: User };
-type Secret = { title: string; name: string; email: string; password: string };
+type Secret = { title: string; name: string; email: string; password: string; invited?: boolean };
 
 export function AdminPanel({ me }: { me: User }) {
   const admin = isAdminRole(me.role);
@@ -346,6 +347,11 @@ export function AdminPanel({ me }: { me: User }) {
           <ErrorMonitor />
         </div>
       )}
+      {admin && (
+        <div className="mt-6">
+          <MailAdmin />
+        </div>
+      )}
 
       {editing && (
         <UserFormModal
@@ -386,11 +392,11 @@ function UserFormModal({
     setError(null);
     try {
       if (editing.mode === "new") {
-        const res = await api<{ user: User; tempPassword: string }>("/api/users", {
+        const res = await api<{ user: User; tempPassword: string; invited: boolean }>("/api/users", {
           method: "POST",
           body: JSON.stringify({ name, email, role }),
         });
-        onSaved({ title: "Persona agregada", name: res.user.name, email: res.user.email, password: res.tempPassword });
+        onSaved({ title: "Persona agregada", name: res.user.name, email: res.user.email, password: res.tempPassword, invited: res.invited });
       } else {
         await api(`/api/users/${editing.user.id}`, { method: "PATCH", body: JSON.stringify({ name, email, role }) });
         onSaved(null);
@@ -462,6 +468,12 @@ function SecretModal({ secret, onClose }: { secret: Secret; onClose: () => void 
       <p className="text-sm text-slate-600">
         Comparte estos datos con <strong>{secret.name}</strong> por un canal privado. <strong>No se volverán a mostrar.</strong>
       </p>
+      {secret.invited && (
+        <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          ✉ También le enviamos una invitación a <strong>{secret.email}</strong> con un enlace para crear su propia contraseña (vale 72 horas). Puede usar
+          cualquiera de las dos opciones.
+        </p>
+      )}
       <dl className="mt-4 space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-slate-500">Usuario</dt>

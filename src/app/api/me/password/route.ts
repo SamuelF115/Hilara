@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { changePasswordSchema, handleError, HttpError, requireActor } from "@/lib/api";
+import { assertPasswordPolicy, changePasswordSchema, handleError, HttpError, requireActor } from "@/lib/api";
 import { destroyUserSessions, hashPassword, verifyPassword } from "@/lib/auth";
 
 const { users } = schema;
@@ -17,6 +17,7 @@ export async function POST(req: Request) {
       throw new HttpError(400, "La contraseña actual no es correcta");
     }
     if (currentPassword === newPassword) throw new HttpError(400, "La nueva contraseña debe ser distinta de la actual");
+    assertPasswordPolicy(newPassword, { name: actor.name, email: actor.email });
 
     await db
       .update(users)

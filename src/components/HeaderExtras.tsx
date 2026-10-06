@@ -12,7 +12,7 @@ import { Modal } from "./Modal";
 
 type Notification = {
   id: string;
-  type: "MENTION" | "ASSIGNED" | "REVIEW" | "APPROVED" | "REJECTED";
+  type: "MENTION" | "ASSIGNED" | "REVIEW" | "APPROVED" | "REJECTED" | "DUE";
   taskId: string | null;
   message: string;
   readAt: string | null;
@@ -26,6 +26,7 @@ const TYPE_ICON: Record<Notification["type"], string> = {
   REVIEW: "👀",
   APPROVED: "✓",
   REJECTED: "↺",
+  DUE: "⏰",
 };
 
 export function NotificationBell({ user }: { user: User }) {
@@ -116,7 +117,8 @@ export function NotificationBell({ user }: { user: User }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-sm">
-                      <strong className="font-medium">{n.actor?.name.split(" ")[0] ?? "Sistema"}</strong> {n.message}
+                      {n.type !== "REVIEW" && n.type !== "DUE" && n.actor && <strong className="font-medium">{n.actor.name.split(" ")[0]} </strong>}
+                      {n.message}
                     </span>
                     <span className="text-[11px] text-slate-500">{timeAgo(n.createdAt)}</span>
                   </span>
@@ -134,8 +136,10 @@ export function NotificationBell({ user }: { user: User }) {
 // ─── Atajos de teclado ──────────────────────────────────────────────────────
 
 export const SHORTCUTS: [string, string, "leader" | "all"][] = [
+  ["Ctrl + K", "Buscar en toda la app", "all"],
   ["N", "Nueva tarea (en el tablero)", "leader"],
-  ["/", "Buscar (en el tablero)", "leader"],
+  ["/", "Filtrar el tablero por texto", "leader"],
+  ["T · C · L", "Ver como tablero, calendario o cronograma", "leader"],
   ["Esc", "Cerrar ventana", "all"],
   ["Ctrl + Enter", "Enviar comentario", "all"],
   ["?", "Ver estos atajos", "all"],

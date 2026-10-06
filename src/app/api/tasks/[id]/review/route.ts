@@ -54,7 +54,7 @@ export async function POST(req: Request, { params }: Ctx) {
         taskId: id,
         actorId: actor.id,
         message: `pidió cambios en «${t.title}»: ${body.reason.slice(0, 140)}`,
-      });
+      }, { detail: body.reason });
       await tx.insert(activities).values({
         taskId: id,
         actorId: actor.id,

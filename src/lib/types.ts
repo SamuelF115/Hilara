@@ -26,6 +26,7 @@ export type Task = {
   status: Status;
   priority: Priority;
   dueDate: string | null;
+  startDate: string | null;
   position: number;
   createdAt: string;
   updatedAt: string;

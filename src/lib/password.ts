@@ -35,13 +35,15 @@ export async function verifyPassword(password: string, stored: string | null): P
 const DUMMY_HASH =
   "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$" + Buffer.alloc(64).toString("base64");
 
-/** Contraseña temporal legible (sin 0/O, 1/l/I). */
+/** Contraseña temporal legible (sin 0/O, 1/l/I), siempre con letras y números. */
 export function generateTempPassword(length = 12) {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  let out = "";
-  for (let i = 0; i < length; i++) out += alphabet[randomInt(alphabet.length)];
-  return out;
+  for (;;) {
+    let out = "";
+    for (let i = 0; i < length; i++) out += alphabet[randomInt(alphabet.length)];
+    if (/\d/.test(out) && /[a-zA-Z]/.test(out)) return out;
+  }
 }
 
-export const PASSWORD_MIN = 8;
+export { PASSWORD_MIN } from "./passwordPolicy";
 

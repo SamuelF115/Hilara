@@ -14,7 +14,7 @@ export default async function ChangePasswordPage() {
           : "Elige una contraseña nueva."
       }
     >
-      <ChangePasswordForm forced />
+      <ChangePasswordForm forced user={{ name: user.name, email: user.email }} />
       <LogoutLink />
     </AuthCard>
   );

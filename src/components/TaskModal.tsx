@@ -69,6 +69,7 @@ type Form = {
   description: string;
   priority: Priority;
   dueDate: string;
+  startDate: string;
   assigneeIds: string[];
   size: Size | "";
   tagIds: string[];
@@ -99,6 +100,7 @@ export function TaskModal({
     description: "",
     priority: "MEDIUM",
     dueDate: "",
+    startDate: "",
     assigneeIds: [],
     size: "",
     tagIds: [],
@@ -130,6 +132,7 @@ export function TaskModal({
       description: t.description,
       priority: t.priority,
       dueDate: t.dueDate ? t.dueDate.slice(0, 10) : "",
+      startDate: t.startDate ?? "",
       assigneeIds: t.assignees.map((u) => u.id),
       size: t.size ?? "",
       tagIds: t.tags.map((x) => x.id),
@@ -176,7 +179,7 @@ export function TaskModal({
     if (!form.title.trim()) return setError("El título es obligatorio");
     setSaving(true);
     setError(null);
-    const payload = { ...form, dueDate: form.dueDate || null, size: form.size || null, projectId: form.projectId || undefined, sprintId: form.sprintId || null };
+    const payload = { ...form, dueDate: form.dueDate || null, startDate: form.startDate || null, size: form.size || null, projectId: form.projectId || undefined, sprintId: form.sprintId || null };
     try {
       if (isNew) {
         const subtasks = drafts.map((d) => ({
@@ -427,6 +430,7 @@ export function TaskModal({
                   <dt className={labelCls}>Vencimiento</dt>
                   <dd className={overdue ? "font-medium text-red-600" : ""}>
                     {detail.dueDate ? `${overdue ? "Vencida · " : ""}${formatDate(detail.dueDate)}` : "—"}
+                    {detail.startDate && <span className="block text-xs text-slate-500">desde {formatDate(detail.startDate)}</span>}
                   </dd>
                 </div>
                 {detail.project && (
@@ -602,7 +606,7 @@ export function TaskModal({
             <AssigneePicker users={users} value={form.assigneeIds} onChange={(ids) => set("assigneeIds", ids)} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <label className={labelCls}>Prioridad</label>
               <select
@@ -629,8 +633,18 @@ export function TaskModal({
               </select>
             </div>
             <div>
+              <label className={labelCls} title="Opcional: para el cronograma">Inicio</label>
+              <input
+                type="date"
+                className={inputCls}
+                value={form.startDate}
+                max={form.dueDate || undefined}
+                onChange={(e) => set("startDate", e.target.value)}
+              />
+            </div>
+            <div>
               <label className={labelCls}>Vencimiento</label>
-              <input type="date" className={inputCls} value={form.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+              <input type="date" className={inputCls} value={form.dueDate} min={form.startDate || undefined} onChange={(e) => set("dueDate", e.target.value)} />
             </div>
           </div>
 

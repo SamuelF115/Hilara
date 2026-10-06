@@ -10,6 +10,7 @@ import {
   taskCreateSchema,
   taskWith,
   withCommentCounts,
+  HttpError,
 } from "@/lib/api";
 import { PRIORITIES } from "@/lib/constants";
 import { createRule, runDueRecurrences } from "@/lib/recurring";
@@ -76,6 +77,8 @@ export async function POST(req: Request) {
     const projectId = data.projectId || (await defaultProjectId());
     await assertManageProject(db, actor, projectId);
     const input = { ...data, projectId, assigneeIds: assigneeIds ?? (assigneeId ? [assigneeId] : []) };
+    if (input.startDate && input.dueDate && input.startDate > input.dueDate)
+      throw new HttpError(400, "La fecha de inicio no puede ser posterior al vencimiento");
 
     const task = await db.transaction(async (tx) => {
       const id = await createTask(tx, actor.id, input);

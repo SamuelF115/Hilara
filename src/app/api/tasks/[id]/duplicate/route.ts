@@ -32,6 +32,7 @@ export async function POST(req: Request, { params }: Ctx) {
           description: t.description,
           priority: t.priority,
           dueDate: t.dueDate,
+          startDate: t.startDate,
           size: t.size,
           projectId: t.projectId,
           sprintId: sprint && sprint.status !== "CLOSED" ? t.sprintId : null,

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, type DB, type Tx } from "@/db";
 import { HttpError, notFound } from "./api";
 
@@ -141,4 +141,15 @@ export async function validUserIds(conn: Conn, ids: string[]) {
     .from(schema.users)
     .where(and(inArray(schema.users.id, ids), isNull(schema.users.disabledAt)));
   return rows.map((r) => r.id);
+}
+
+/**
+ * Condición SQL "tareas que puede ver" (para búsquedas):
+ * administrador todas; líder las de sus proyectos y las suyas; miembro solo las suyas.
+ */
+export function visibleTasksWhere(actor: ActorLike) {
+  if (isAdminRole(actor.role)) return undefined;
+  const mine = sql`exists (select 1 from task_assignees ta where ta.task_id = ${tasks.id} and ta.user_id = ${actor.id})`;
+  if (!isLeaderRole(actor.role)) return mine;
+  return sql`(${mine} or ${tasks.projectId} in (select pm.project_id from project_members pm where pm.user_id = ${actor.id}))`;
 }

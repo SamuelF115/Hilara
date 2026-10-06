@@ -8,6 +8,7 @@ import type { User } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { ChangePasswordForm } from "./AuthForms";
 import { SessionsPanel } from "./Sessions";
+import { EmailPrefsPanel } from "./EmailPrefs";
 import { inputCls, labelCls } from "./Modal";
 
 export function ProfilePanel({ user }: { user: User }) {
@@ -144,9 +145,11 @@ export function ProfilePanel({ user }: { user: User }) {
 
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="mb-4 font-semibold">Contraseña</h2>
-          <ChangePasswordForm />
+          <ChangePasswordForm user={{ name: user.name, email: user.email }} />
           <p className="mt-3 text-xs text-slate-500">Al cambiarla se cierran tus sesiones en otros dispositivos.</p>
         </section>
+
+        <EmailPrefsPanel />
 
         <SessionsPanel />
       </div>

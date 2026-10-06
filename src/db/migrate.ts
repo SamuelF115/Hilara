@@ -189,6 +189,38 @@ const TABLES: Record<string, string> = {
     ip text,
     created_at integer DEFAULT ${NOW} NOT NULL
   )`,
+  email_outbox: `CREATE TABLE IF NOT EXISTS email_outbox (
+    id text PRIMARY KEY NOT NULL,
+    to_email text NOT NULL,
+    to_user_id text REFERENCES users(id) ON DELETE set null,
+    kind text NOT NULL,
+    subject text NOT NULL,
+    html text NOT NULL,
+    text text NOT NULL,
+    status text DEFAULT 'PENDING' NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text,
+    send_after integer NOT NULL,
+    sent_at integer,
+    created_at integer DEFAULT ${NOW} NOT NULL
+  )`,
+  password_resets: `CREATE TABLE IF NOT EXISTS password_resets (
+    id text PRIMARY KEY NOT NULL,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE cascade,
+    token_hash text NOT NULL,
+    expires_at integer NOT NULL,
+    used_at integer,
+    ip text,
+    created_at integer DEFAULT ${NOW} NOT NULL
+  )`,
+  saved_filters: `CREATE TABLE IF NOT EXISTS saved_filters (
+    id text PRIMARY KEY NOT NULL,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE cascade,
+    name text NOT NULL,
+    shared integer DEFAULT 0 NOT NULL,
+    payload text NOT NULL,
+    created_at integer DEFAULT ${NOW} NOT NULL
+  )`,
   app_meta: `CREATE TABLE IF NOT EXISTS app_meta (
     key text PRIMARY KEY NOT NULL,
     value text
@@ -230,6 +262,8 @@ const COLUMNS: [table: string, column: string, ddl: string][] = [
   ["tags", "target_date", "text"],
   ["tasks", "project_id", "text REFERENCES projects(id) ON DELETE set null"],
   ["tasks", "sprint_id", "text REFERENCES sprints(id) ON DELETE set null"],
+  ["tasks", "start_date", "text"],
+  ["users", "email_prefs", "text"],
   ["tasks", "started_at", "integer"],
   ["tasks", "completed_at", "integer"],
   ["tasks", "review_note", "text"],
@@ -262,6 +296,12 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members (user_id)",
   "CREATE INDEX IF NOT EXISTS sprints_project_idx ON sprints (project_id)",
   "CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks (project_id, sprint_id)",
+  "CREATE INDEX IF NOT EXISTS saved_filters_user_idx ON saved_filters (user_id)",
+  "CREATE INDEX IF NOT EXISTS email_outbox_status_idx ON email_outbox (status, send_after)",
+  "CREATE INDEX IF NOT EXISTS email_outbox_created_idx ON email_outbox (created_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS password_resets_token_unique ON password_resets (token_hash)",
+  "CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets (user_id)",
+  "CREATE INDEX IF NOT EXISTS tasks_due_idx ON tasks (due_date)",
   "CREATE INDEX IF NOT EXISTS activities_task_idx ON activities (task_id)",
   "CREATE INDEX IF NOT EXISTS activities_type_created_idx ON activities (type, created_at)",
 ];
