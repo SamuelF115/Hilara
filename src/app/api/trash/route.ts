@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { visibleProjectIds } from "@/lib/projects";
 import { db, schema } from "@/db";
 import { handleError, publicUser, requireActor, requireAdmin, requireLeader } from "@/lib/api";
 import { audit } from "@/lib/audit";
@@ -11,12 +12,14 @@ const T = schema.tasks;
 /** Tareas en la papelera (líder). */
 export async function GET(req: Request) {
   try {
-    requireLeader(await requireActor(req));
+    const actor = await requireActor(req);
+    requireLeader(actor);
     await purgeExpired();
+    const visible = await visibleProjectIds(db, actor);
     const rows = await db.query.tasks.findMany({
-      where: isNotNull(T.deletedAt),
+      where: and(isNotNull(T.deletedAt), visible ? inArray(T.projectId, visible.length ? visible : ["-"]) : undefined),
       columns: { id: true, title: true, status: true, deletedAt: true, priority: true },
-      with: { createdBy: publicUser },
+      with: { createdBy: publicUser, project: { columns: { id: true, name: true, color: true } } },
       orderBy: [desc(T.deletedAt)],
       limit: 300,
     });

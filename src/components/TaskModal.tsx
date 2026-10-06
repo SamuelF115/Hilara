@@ -37,6 +37,7 @@ import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Modal, inputCls, labelCls } from "./Modal";
+import { useProjects } from "@/lib/projectsClient";
 import {
   ProgressBar,
   ReviewNoteBanner,
@@ -58,6 +59,9 @@ type Props = {
   onOpenTask?: (id: string) => void;
   /** tras enviar a la papelera (para ofrecer «Deshacer») */
   onDeleted?: (id: string, title: string) => void;
+  /** proyecto / sprint por defecto al crear (la vista actual del tablero) */
+  defaultProjectId?: string;
+  defaultSprintId?: string | null;
 };
 
 type Form = {
@@ -69,12 +73,26 @@ type Form = {
   size: Size | "";
   tagIds: string[];
   dependsOn: string[];
+  projectId: string;
+  /** "" = backlog */
+  sprintId: string;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, onClose, onChanged, onOpenTask, onDeleted }: Props) {
+export function TaskModal({
+  taskId,
+  defaultStatus: _defaultStatus,
+  users,
+  me,
+  onClose,
+  onChanged,
+  onOpenTask,
+  onDeleted,
+  defaultProjectId,
+  defaultSprintId,
+}: Props) {
   const isNew = !taskId;
-  const leader = isLeaderRole(me?.role);
+  const { projects } = useProjects();
 
   const [form, setForm] = useState<Form>({
     title: "",
@@ -85,6 +103,8 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
     size: "",
     tagIds: [],
     dependsOn: [],
+    projectId: defaultProjectId ?? "",
+    sprintId: defaultSprintId ?? "",
   });
   const [repeat, setRepeat] = useState<RepeatForm>(NO_REPEAT);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,9 +115,10 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<SubtaskDraft[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
+  const leaderRole = isLeaderRole(me?.role);
   useEffect(() => {
-    if (leader) api<Tag[]>("/api/tags").then(setAllTags).catch(() => {});
-  }, [leader]);
+    if (leaderRole) api<Tag[]>("/api/tags").then(setAllTags).catch(() => {});
+  }, [leaderRole]);
 
   const load = useCallback(async (resetForm = true) => {
     if (!taskId) return;
@@ -113,6 +134,8 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
       size: t.size ?? "",
       tagIds: t.tags.map((x) => x.id),
       dependsOn: t.dependsOn.map((d) => d.id),
+      projectId: t.projectId ?? "",
+      sprintId: t.sprintId ?? "",
     });
     setDirty(false);
   }, [taskId]);
@@ -120,6 +143,18 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
   useEffect(() => {
     load().catch((e) => setError((e as Error).message));
   }, [load]);
+
+  // líder con permiso sobre esta tarea (o que crea una)
+  const leader = isLeaderRole(me?.role) && (isNew || !detail || detail.canManage);
+  const manageable = (projects ?? []).filter((p) => p.canManage && !p.archivedAt);
+  // nueva tarea sin proyecto elegido: «General» (o el primero que pueda gestionar)
+  useEffect(() => {
+    if (!isNew || form.projectId || !manageable.length) return;
+    setForm((f) => ({ ...f, projectId: (manageable.find((p) => p.isDefault) ?? manageable[0]).id }));
+  }, [isNew, form.projectId, manageable]);
+  const formProject = projects?.find((p) => p.id === form.projectId) ?? null;
+  const projectChoices = formProject && !manageable.includes(formProject) ? [formProject, ...manageable] : manageable;
+  const sprintChoices = (formProject?.sprints ?? []).filter((x) => x.status !== "CLOSED" || x.id === form.sprintId);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -141,7 +176,7 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
     if (!form.title.trim()) return setError("El título es obligatorio");
     setSaving(true);
     setError(null);
-    const payload = { ...form, dueDate: form.dueDate || null, size: form.size || null };
+    const payload = { ...form, dueDate: form.dueDate || null, size: form.size || null, projectId: form.projectId || undefined, sprintId: form.sprintId || null };
     try {
       if (isNew) {
         const subtasks = drafts.map((d) => ({
@@ -278,8 +313,14 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
     }
   }
   /** A quién se puede mencionar: líderes activos y responsables de la tarea (los que la ven). */
+  const projectMembers = new Set(projects?.find((p) => p.id === detail?.projectId)?.members.map((m) => m.id) ?? []);
   const mentionable = users.filter(
-    (u) => u.id !== me?.id && !u.disabledAt && (isLeaderRole(u.role) || detail?.assignees.some((a) => a.id === u.id)),
+    (u) =>
+      u.id !== me?.id &&
+      !u.disabledAt &&
+      (u.role === "ADMIN" ||
+        (isLeaderRole(u.role) && (!projects || projectMembers.has(u.id))) ||
+        detail?.assignees.some((a) => a.id === u.id)),
   );
 
   const sidePanel = !isNew && detail && (
@@ -388,6 +429,16 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
                     {detail.dueDate ? `${overdue ? "Vencida · " : ""}${formatDate(detail.dueDate)}` : "—"}
                   </dd>
                 </div>
+                {detail.project && (
+                  <div className="col-span-2">
+                    <dt className={labelCls}>Proyecto</dt>
+                    <dd className="flex items-center gap-1.5 truncate">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: detail.project.color }} aria-hidden />
+                      {detail.project.name}
+                      {detail.sprint && <span className="text-slate-500">· {detail.sprint.name}</span>}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className={labelCls}>Asignada por</dt>
                   <dd className="flex items-center gap-1.5">
@@ -506,6 +557,40 @@ export function TaskModal({ taskId, defaultStatus: _defaultStatus, users, me, on
               placeholder="¿Qué hay que hacer?"
             />
           </div>
+
+          {projectChoices.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Proyecto</label>
+                <select
+                  className={inputCls}
+                  value={form.projectId}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, projectId: e.target.value, sprintId: "" }));
+                    setDirty(true);
+                  }}
+                >
+                  {projectChoices.map((p) => (
+                    <option key={p.id} value={p.id} disabled={!p.canManage}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Sprint</label>
+                <select className={inputCls} value={form.sprintId} onChange={(e) => set("sprintId", e.target.value)}>
+                  <option value="">Backlog (sin sprint)</option>
+                  {sprintChoices.map((x) => (
+                    <option key={x.id} value={x.id} disabled={x.status === "CLOSED"}>
+                      {x.name}
+                      {x.status === "ACTIVE" ? " · en curso" : x.status === "CLOSED" ? " · cerrado" : " · planeado"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className={labelCls}>

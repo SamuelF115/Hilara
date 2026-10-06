@@ -149,6 +149,34 @@ const TABLES: Record<string, string> = {
     read_at integer,
     created_at integer DEFAULT ${NOW} NOT NULL
   )`,
+  projects: `CREATE TABLE IF NOT EXISTS projects (
+    id text PRIMARY KEY NOT NULL,
+    name text NOT NULL,
+    color text DEFAULT '#4f46e5' NOT NULL,
+    description text DEFAULT '' NOT NULL,
+    target_date text,
+    archived_at integer,
+    created_by_id text REFERENCES users(id) ON DELETE set null,
+    created_at integer DEFAULT ${NOW} NOT NULL
+  )`,
+  project_members: `CREATE TABLE IF NOT EXISTS project_members (
+    project_id text NOT NULL REFERENCES projects(id) ON DELETE cascade,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE cascade,
+    PRIMARY KEY (project_id, user_id)
+  )`,
+  sprints: `CREATE TABLE IF NOT EXISTS sprints (
+    id text PRIMARY KEY NOT NULL,
+    project_id text NOT NULL REFERENCES projects(id) ON DELETE cascade,
+    name text NOT NULL,
+    goal text DEFAULT '' NOT NULL,
+    start_date text NOT NULL,
+    end_date text NOT NULL,
+    status text DEFAULT 'PLANNED' NOT NULL,
+    started_at integer,
+    closed_at integer,
+    report text,
+    created_at integer DEFAULT ${NOW} NOT NULL
+  )`,
   audit_logs: `CREATE TABLE IF NOT EXISTS audit_logs (
     id text PRIMARY KEY NOT NULL,
     actor_id text REFERENCES users(id) ON DELETE set null,
@@ -200,6 +228,8 @@ const COLUMNS: [table: string, column: string, ddl: string][] = [
   ["tasks", "deleted_at", "integer"],
   ["tasks", "deleted_by_id", "text REFERENCES users(id) ON DELETE set null"],
   ["tags", "target_date", "text"],
+  ["tasks", "project_id", "text REFERENCES projects(id) ON DELETE set null"],
+  ["tasks", "sprint_id", "text REFERENCES sprints(id) ON DELETE set null"],
   ["tasks", "started_at", "integer"],
   ["tasks", "completed_at", "integer"],
   ["tasks", "review_note", "text"],
@@ -229,6 +259,9 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, read_at)",
   "CREATE INDEX IF NOT EXISTS audit_logs_created_idx ON audit_logs (created_at)",
   "CREATE INDEX IF NOT EXISTS tasks_deleted_idx ON tasks (deleted_at)",
+  "CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members (user_id)",
+  "CREATE INDEX IF NOT EXISTS sprints_project_idx ON sprints (project_id)",
+  "CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks (project_id, sprint_id)",
   "CREATE INDEX IF NOT EXISTS activities_task_idx ON activities (task_id)",
   "CREATE INDEX IF NOT EXISTS activities_type_created_idx ON activities (type, created_at)",
 ];
@@ -273,6 +306,25 @@ async function main() {
     const up = await client.execute("UPDATE users SET role = 'ADMIN' WHERE role = 'LEADER'");
     await client.execute("INSERT INTO app_meta (key, value) VALUES ('roles_v2', '1')");
     if (up.rowsAffected) changes.push(`${up.rowsAffected} líder(es) ahora son Administrador(es)`);
+  }
+
+  // Datos: proyecto «General» por defecto. Todas las tareas sin proyecto van ahí y todo el equipo es miembro.
+  let def = (await client.execute("SELECT value FROM app_meta WHERE key = 'default_project'")).rows[0]?.value as string | undefined;
+  if (def && !(await client.execute({ sql: "SELECT 1 FROM projects WHERE id = ?", args: [def] })).rows.length) def = undefined;
+  if (!def) {
+    const anyTasks = (await client.execute("SELECT count(*) AS n FROM tasks")).rows[0].n as number;
+    const anyUsers = (await client.execute("SELECT count(*) AS n FROM users")).rows[0].n as number;
+    if (anyTasks > 0 || anyUsers > 0) {
+      def = crypto.randomUUID();
+      await client.execute({ sql: "INSERT INTO projects (id, name, color, description) VALUES (?, 'General', '#4f46e5', 'Proyecto por defecto')", args: [def] });
+      await client.execute({ sql: "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('default_project', ?)", args: [def] });
+      const m = await client.execute({ sql: "INSERT OR IGNORE INTO project_members (project_id, user_id) SELECT ?, id FROM users", args: [def] });
+      changes.push(`proyecto «General» creado (${m.rowsAffected} miembros)`);
+    }
+  }
+  if (def) {
+    const moved = await client.execute({ sql: "UPDATE tasks SET project_id = ? WHERE project_id IS NULL", args: [def] });
+    if (moved.rowsAffected) changes.push(`${moved.rowsAffected} tareas asignadas al proyecto «General»`);
   }
 
   console.log(changes.length ? `✓ Base de datos actualizada: ${changes.join(", ")}` : "✓ La base de datos ya estaba al día");

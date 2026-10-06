@@ -42,6 +42,10 @@ export type Task = {
   dependsOn: { id: string; title: string; status: Status }[];
   /** depende de alguna tarea que aún no está Hecha */
   blocked: boolean;
+  projectId: string | null;
+  sprintId: string | null;
+  project: { id: string; name: string; color: string } | null;
+  sprint: { id: string; name: string; status: SprintStatus; startDate: string; endDate: string } | null;
   hours: { estimate: number; logged: number };
   _count: {
     comments: number;
@@ -87,6 +91,8 @@ export type TaskDetail = Task & {
   activities: Activity[];
   loggedWithoutSubtask: number;
   attachments: Attachment[];
+  /** quien consulta puede editarla (administrador o líder del proyecto) */
+  canManage: boolean;
 };
 
 export type Attachment = {
@@ -138,3 +144,49 @@ export type RecurringRule = {
 };
 
 export type Tag = { id: string; name: string; color: string; targetDate?: string | null };
+
+// ─── Proyectos y sprints ────────────────────────────────────────────────────
+
+export type SprintStatus = "PLANNED" | "ACTIVE" | "CLOSED";
+
+export type SprintReport = {
+  closedAt: string;
+  plannedEnd: string;
+  closedLate: boolean;
+  total: number;
+  done: number;
+  pointsTotal: number;
+  pointsDone: number;
+  doneTasks: { id: string; title: string; points: number }[];
+  movedTasks: { id: string; title: string; status: string; points: number }[];
+  movedTo: { kind: "backlog" } | { kind: "sprint"; id: string; name: string };
+};
+
+export type Sprint = {
+  id: string;
+  name: string;
+  goal: string;
+  status: SprintStatus;
+  startDate: string;
+  endDate: string;
+  startedAt: string | null;
+  closedAt: string | null;
+  stats: { total: number; done: number; points: number; pointsDone: number } | null;
+  report: SprintReport | null;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  color: string;
+  description: string;
+  targetDate: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  isDefault: boolean;
+  isMember: boolean;
+  canManage: boolean;
+  members: User[];
+  counts: { total: number; done: number; open: number };
+  sprints: Sprint[];
+};

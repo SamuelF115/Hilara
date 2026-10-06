@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { handleError, HttpError, loadTask, requireActor, requireLeader } from "@/lib/api";
+import { handleError, HttpError, loadTask, requireActor } from "@/lib/api";
+import { assertManageTask } from "@/lib/projects";
 
 const { subtasks, activities } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -12,10 +13,10 @@ const bodySchema = z.object({ ids: z.array(z.string()).min(1).max(100) });
 export async function PUT(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const { ids } = bodySchema.parse(await req.json());
     const task = await db.transaction(async (tx) => {
+      await assertManageTask(tx, actor, id);
       const current = await tx.select({ id: subtasks.id }).from(subtasks).where(eq(subtasks.taskId, id));
       const set = new Set(current.map((s) => s.id));
       if (ids.length !== set.size || new Set(ids).size !== ids.length || ids.some((x) => !set.has(x)))

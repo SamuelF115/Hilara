@@ -143,7 +143,7 @@ export function AiSubtaskSuggest({
 }
 
 /** Botón + ventana para redactar el resumen semanal (Métricas). */
-export function AiSummaryButton({ days }: { days: number | null }) {
+export function AiSummaryButton({ days, projectId }: { days: number | null; projectId?: string }) {
   const enabled = useAiEnabled();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -157,7 +157,7 @@ export function AiSummaryButton({ days }: { days: number | null }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ text: string }>("/api/ai/summary", { method: "POST", body: JSON.stringify({ days: period }) });
+      const r = await api<{ text: string }>("/api/ai/summary", { method: "POST", body: JSON.stringify({ days: period, projectId: projectId ?? null }) });
       setText(r.text);
     } catch (e) {
       setError((e as Error).message);

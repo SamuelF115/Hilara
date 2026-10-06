@@ -77,7 +77,7 @@ export async function createRule(conn: Conn, actorId: string, input: NewTaskInpu
     weekday: repeat.frequency === "WEEKLY" ? repeat.weekday ?? null : null,
     monthDay: repeat.frequency === "MONTHLY" ? repeat.monthDay ?? null : null,
     dueInDays: repeat.dueInDays ?? null,
-    payload: JSON.stringify(toPayload(input)),
+    payload: JSON.stringify({ ...toPayload(input), projectId: input.projectId ?? null }),
     nextRunAt: nextOccurrence(repeat, now),
     lastRunAt: now,
     createdById: actorId,
@@ -97,11 +97,25 @@ export async function runRule(conn: Conn, rule: typeof recurringRules.$inferSele
       .map((u) => u.id),
   );
   const assigneeIds = (p.assigneeIds ?? []).filter((id) => active.has(id));
+  // proyecto de la regla (si se archivó o borró, va a «General»); entra al sprint activo si lo hay
+  const project = p.projectId
+    ? await conn.select({ id: schema.projects.id, archivedAt: schema.projects.archivedAt }).from(schema.projects).where(eq(schema.projects.id, p.projectId)).get()
+    : undefined;
+  const projectId = project && !project.archivedAt ? project.id : undefined;
+  const sprint = projectId
+    ? await conn
+        .select({ id: schema.sprints.id })
+        .from(schema.sprints)
+        .where(and(eq(schema.sprints.projectId, projectId), eq(schema.sprints.status, "ACTIVE")))
+        .get()
+    : undefined;
   return createTask(
     conn,
     rule.createdById,
     {
       ...p,
+      projectId,
+      sprintId: sprint?.id ?? null,
       title: titleFor(rule.name, now),
       assigneeIds,
       dueDate: rule.dueInDays != null ? ymd(addDays(now, rule.dueInDays)) : null,

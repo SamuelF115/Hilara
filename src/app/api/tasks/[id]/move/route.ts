@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { handleError, HttpError, loadTask, moveSchema, notFound, requireActor, requireLeader } from "@/lib/api";
+import { handleError, HttpError, loadTask, moveSchema, requireActor } from "@/lib/api";
+import { assertManageTask } from "@/lib/projects";
 
 const { tasks } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -13,13 +14,11 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const { status, index } = moveSchema.parse(await req.json());
 
     const task = await db.transaction(async (tx) => {
-      const current = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)) });
-      if (!current) throw notFound("Tarea no encontrada");
+      const current = await assertManageTask(tx, actor, id);
       if (current.status !== status) {
         throw new HttpError(
           400,

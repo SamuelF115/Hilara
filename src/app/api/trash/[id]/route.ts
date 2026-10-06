@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { handleError, loadTask, notFound, requireActor, requireLeader } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { purgeTask } from "@/lib/trash";
+import { assertManageTask } from "@/lib/projects";
 
 const T = schema.tasks;
 type Ctx = { params: Promise<{ id: string }> };
@@ -18,9 +19,9 @@ async function findDeleted(id: string) {
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const t = await findDeleted(id);
+    await assertManageTask(db, actor, id, { deleted: true });
     const task = await db.transaction(async (tx) => {
       await tx.update(T).set({ deletedAt: null, deletedById: null }).where(eq(T.id, id));
       await tx.insert(schema.activities).values({ taskId: id, actorId: actor.id, type: "RESTORED", message: "restauró la tarea desde la papelera" });
@@ -37,9 +38,9 @@ export async function POST(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const t = await findDeleted(id);
+    await assertManageTask(db, actor, id, { deleted: true });
     await purgeTask(id);
     await audit({ actor, action: "TASK_PURGED", target: { type: "task", id }, req, summary: `borró definitivamente la tarea «${t.title}»` });
     return new NextResponse(null, { status: 204 });

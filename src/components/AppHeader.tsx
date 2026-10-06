@@ -40,6 +40,7 @@ export function AppHeader({ user }: { user: User }) {
   const links = leader
     ? [
         { href: "/", label: "Tablero" },
+        { href: "/proyectos", label: "Proyectos" },
         { href: "/mis-tareas", label: "Mis tareas" },
         { href: "/metricas", label: "Métricas" },
         { href: "/admin", label: "Administración" },

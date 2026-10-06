@@ -5,6 +5,7 @@ import { handleError, HttpError, isLeader, loadTask, notFound, requireActor, req
 import { recomputeStatus } from "@/lib/workflow";
 import { assertNotBlocked, canToggleSubtask, isTaskMember } from "@/lib/tasks";
 import { stopTimers } from "@/lib/timer";
+import { assertManageTask, taskAccess } from "@/lib/projects";
 
 const { tasks, subtasks, activities } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -23,10 +24,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const task = await db.transaction(async (tx) => {
       const sub = await tx.query.subtasks.findFirst({ where: eq(subtasks.id, id) });
       if (!sub) throw notFound("Subtarea no encontrada");
-      const parent = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, sub.taskId), isNull(tasks.deletedAt)) });
-      if (!parent) throw notFound("Tarea no encontrada");
+      const { task: parent, manage } = await taskAccess(tx, actor, sub.taskId);
 
-      if (!isLeader(actor)) {
+      if (!manage) {
         if (Object.keys(data).some((k) => k !== "done")) throw new HttpError(403, "Solo un líder puede editar subtareas");
         if (!(await isTaskMember(tx, parent.id, actor.id))) throw new HttpError(403, "Esta tarea no está asignada a ti");
         if (!(await canToggleSubtask(tx, actor, sub))) throw new HttpError(403, "Esta subtarea le corresponde a otra persona");
@@ -74,11 +74,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const task = await db.transaction(async (tx) => {
       const sub = await tx.query.subtasks.findFirst({ where: eq(subtasks.id, id) });
       if (!sub) throw notFound("Subtarea no encontrada");
+      await assertManageTask(tx, actor, sub.taskId);
       await stopTimers(tx, { subtaskId: id });
       await tx.update(schema.timeEntries).set({ subtaskId: null }).where(eq(schema.timeEntries.subtaskId, id));
       // sus adjuntos pasan a la tarea (no se pierde la evidencia)

@@ -4,6 +4,7 @@ import { handleError, HttpError, requireActor, requireLeader } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { normalizeName, readFile, toTaskInput, validate } from "@/lib/importer";
 import { createTask } from "@/lib/tasks";
+import { assertManageProject, defaultProjectId } from "@/lib/projects";
 import { TAG_COLORS } from "@/lib/constants";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
     });
     const file = form.get("file");
     const mode = form.get("mode") === "commit" ? "commit" : "preview";
+    const projectId = (form.get("projectId") as string | null) || (await defaultProjectId());
+    await assertManageProject(db, actor, projectId);
     if (!(file instanceof File) || !file.size) throw new HttpError(400, "No se recibió ningún archivo");
     if (!/\.(xlsx|csv)$/i.test(file.name)) throw new HttpError(400, "Usa un archivo .xlsx (Excel) o .csv");
     if (file.size > MAX_BYTES) throw new HttpError(413, "El archivo pesa más de 5 MB");
@@ -52,13 +55,14 @@ export async function POST(req: Request) {
           .returning({ id: schema.tags.id });
         tagIds.set(normalizeName(name), t.id);
       }
-      for (const r of valid) await createTask(tx, actor.id, toTaskInput(r, tagIds), "creó la tarea (importada)");
+      for (const r of valid) await createTask(tx, actor.id, { ...toTaskInput(r, tagIds), projectId }, "creó la tarea (importada)");
       return valid.length;
     });
     await audit({
       actor,
       action: "TASKS_IMPORTED",
       req,
+      target: { type: "project", id: projectId },
       summary: `importó ${created} tareas desde «${file.name}»${result.newTags.length ? ` (etiquetas nuevas: ${result.newTags.join(", ")})` : ""}`,
     });
     return NextResponse.json({ ...result, valid: valid.length, invalid: result.rows.length - valid.length, created });

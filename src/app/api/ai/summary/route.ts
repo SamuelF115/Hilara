@@ -1,28 +1,31 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
+import { scopeProjects } from "@/lib/projects";
 import { db, schema } from "@/db";
 import { handleError, requireActor, requireLeader } from "@/lib/api";
 import { askClaude, checkAiQuota } from "@/lib/ai";
 import { computeMetrics, fmtHours } from "@/lib/metrics";
 import { STATUS_LABELS, type Status } from "@/lib/constants";
 
-const bodySchema = z.object({ days: z.number().int().min(1).max(365).default(7) });
+const bodySchema = z.object({ days: z.number().int().min(1).max(365).default(7), projectId: z.string().nullish() });
 
 /** Redacta un resumen del avance del equipo para enviar a gerencia (líder). */
 export async function POST(req: Request) {
   try {
     const actor = await requireActor(req);
     requireLeader(actor);
-    const { days } = bodySchema.parse(await req.json().catch(() => ({})));
+    const { days, projectId } = bodySchema.parse(await req.json().catch(() => ({})));
     checkAiQuota(actor.id);
 
-    const m = await computeMetrics({ days, userId: null });
+    const projectIds = await scopeProjects(db, actor, projectId);
+    const inScope = projectIds ? inArray(schema.tasks.projectId, projectIds.length ? projectIds : ["-"]) : undefined;
+    const m = await computeMetrics({ days, userId: null, projectIds });
     const from = new Date(Date.now() - days * 86_400_000);
     const T = schema.tasks;
     const [done, open, people] = await Promise.all([
-      db.select({ id: T.id, title: T.title, dueDate: T.dueDate }).from(T).where(and(gte(T.completedAt, from), isNull(T.deletedAt))).orderBy(desc(T.completedAt)).limit(40),
-      db.select({ id: T.id, title: T.title, status: T.status, dueDate: T.dueDate }).from(T).where(and(ne(T.status, "DONE"), isNull(T.deletedAt))).limit(60),
+      db.select({ id: T.id, title: T.title, dueDate: T.dueDate }).from(T).where(and(gte(T.completedAt, from), isNull(T.deletedAt), inScope)).orderBy(desc(T.completedAt)).limit(40),
+      db.select({ id: T.id, title: T.title, status: T.status, dueDate: T.dueDate }).from(T).where(and(ne(T.status, "DONE"), isNull(T.deletedAt), inScope)).limit(60),
       db
         .select({ taskId: schema.taskAssignees.taskId, name: schema.users.name })
         .from(schema.taskAssignees)

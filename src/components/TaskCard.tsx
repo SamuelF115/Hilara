@@ -15,9 +15,11 @@ type Props = {
   onDragEnd: () => void;
   dragging: boolean;
   draggable: boolean;
+  /** mostrar el proyecto (vista «Todos los proyectos») */
+  showProject?: boolean;
 };
 
-export function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging, draggable }: Props) {
+export function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging, draggable, showProject }: Props) {
   const overdue = isOverdue(task.dueDate, task.status);
 
   return (
@@ -36,6 +38,13 @@ export function TaskCard({ task, onOpen, onDragStart, onDragEnd, dragging, dragg
         dragging ? "opacity-40" : ""
       } ${overdue ? "border-red-300" : "border-slate-200"}`}
     >
+      {showProject && task.project && (
+        <p className="mb-1 flex items-center gap-1 truncate text-[11px] font-medium text-slate-500">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: task.project.color }} aria-hidden />
+          {task.project.name}
+          {task.sprint && task.sprint.status === "ACTIVE" && <span className="font-normal text-slate-400">· {task.sprint.name}</span>}
+        </p>
+      )}
       <div className="mb-2 flex items-start justify-between gap-2">
         <span className={`text-sm font-medium leading-snug ${task.status === "DONE" ? "text-slate-400 line-through" : ""}`}>
           {task.blocked && task.status !== "DONE" && (

@@ -3,6 +3,15 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema, type DB, type Tx } from "@/db";
 import { HttpError, nextPosition, setTaskTags } from "./api";
 import { notify } from "./notify";
+import { defaultProjectId, ensureProjectMembers, taskAccess } from "./projects";
+
+/** Valida que el sprint sea del proyecto y no esté cerrado. Devuelve su id. */
+export async function validSprint(conn: Conn, projectId: string, sprintId: string) {
+  const s = await conn.select().from(schema.sprints).where(eq(schema.sprints.id, sprintId)).get();
+  if (!s || s.projectId !== projectId) throw new HttpError(400, "Ese sprint no es de este proyecto");
+  if (s.status === "CLOSED") throw new HttpError(400, `El sprint «${s.name}» ya está cerrado`);
+  return s.id;
+}
 
 const { tasks, taskAssignees, taskDependencies, users, subtasks } = schema;
 type Conn = DB | Tx;
@@ -58,12 +67,15 @@ export async function setAssignees(conn: Conn, taskId: string, ids: string[]) {
   }
   if (added.length) await conn.insert(taskAssignees).values(added.map((userId) => ({ taskId, userId })));
   await conn.update(tasks).set({ assigneeId: wanted[0] ?? null }).where(eq(tasks.id, taskId));
+  // quien recibe una tarea pasa a ser miembro del proyecto (si no lo era)
+  const t = await conn.select({ p: tasks.projectId }).from(tasks).where(eq(tasks.id, taskId)).get();
+  const joined = t?.p ? await ensureProjectMembers(conn, t.p, added) : [];
 
   const names = async (list: string[]) =>
     list.length
       ? (await conn.select({ name: users.name }).from(users).where(inArray(users.id, list))).map((u) => u.name)
       : [];
-  return { added: await names(added), removed: await names(removed), addedIds: added };
+  return { added: await names(added), removed: await names(removed), addedIds: added, joined };
 }
 
 /**
@@ -75,7 +87,10 @@ export async function canToggleSubtask(
   actor: { id: string; role: string },
   sub: { taskId: string; assigneeId: string | null },
 ) {
-  if (actor.role === "LEADER" || actor.role === "ADMIN") return true;
+  if (actor.role === "LEADER" || actor.role === "ADMIN") {
+    const a = await taskAccess(conn, actor, sub.taskId).catch(() => null);
+    if (a?.manage) return true;
+  }
   if (!(await isTaskMember(conn, sub.taskId, actor.id))) return false;
   return sub.assigneeId === null || sub.assigneeId === actor.id;
 }
@@ -142,6 +157,8 @@ export type NewTaskInput = {
   assigneeIds?: string[];
   tagIds?: string[];
   dependsOn?: string[];
+  projectId?: string | null;
+  sprintId?: string | null;
   subtasks?: {
     title: string;
     description?: string;
@@ -154,6 +171,8 @@ export type NewTaskInput = {
 export async function createTask(conn: Conn, actorId: string | null, input: NewTaskInput, createdMessage = "creó la tarea") {
 
   const assigneeIds = [...new Set(input.assigneeIds ?? [])];
+  const projectId = input.projectId || (await defaultProjectId(conn));
+  const sprintId = input.sprintId ? await validSprint(conn, projectId, input.sprintId) : null;
   const [created] = await conn
     .insert(tasks)
     .values({
@@ -165,6 +184,8 @@ export async function createTask(conn: Conn, actorId: string | null, input: NewT
       status: "TODO",
       position: await nextPosition("TODO", conn),
       createdById: actorId,
+      projectId,
+      sprintId,
     })
     .returning({ id: tasks.id });
   const taskId = created.id;

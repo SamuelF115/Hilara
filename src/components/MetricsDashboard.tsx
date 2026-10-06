@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { PRIORITY_LABELS } from "@/lib/constants";
 import { api, fmtHours, fmtPct } from "@/lib/client";
 import type { Metrics } from "@/lib/metrics";
-import type { User } from "@/lib/types";
+import type { User, Project } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { ChartCard, ColumnChart, HBarChart, Legend, SERIES, StatTile } from "./charts";
 
@@ -55,23 +55,33 @@ export function MetricsDashboard({
   personal?: boolean;
   me?: User;
   /** modo informe para imprimir / guardar como PDF */
-  report?: { days: string; userId: string };
+  report?: { days: string; userId: string; projectId?: string };
 } = {}) {
   const [days, setDays] = useState<string>(report?.days ?? "30");
   const [userId, setUserId] = useState(report?.userId ?? "");
+  const [projectId, setProjectId] = useState(report?.projectId ?? "");
+  const [projects, setProjects] = useState<Project[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [m, setM] = useState<Metrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!personal) api<User[]>("/api/users").then(setUsers).catch(() => {});
+    if (!personal) {
+      api<User[]>("/api/users").then(setUsers).catch(() => {});
+      api<Project[]>("/api/projects").then(setProjects).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
     let cancel = false;
     setLoading(true);
-    const qs = new URLSearchParams({ days, ...(userId ? { userId } : {}), ...(personal ? { personal: "1" } : {}) });
+    const qs = new URLSearchParams({
+      days,
+      ...(userId ? { userId } : {}),
+      ...(projectId && !personal ? { projectId } : {}),
+      ...(personal ? { personal: "1" } : {}),
+    });
     api<Metrics>(`/api/metrics?${qs}`)
       .then((data) => !cancel && (setM(data), setError(null)))
       .catch((e) => !cancel && setError((e as Error).message))
@@ -79,7 +89,7 @@ export function MetricsDashboard({
     return () => {
       cancel = true;
     };
-  }, [days, userId, personal]);
+  }, [days, userId, projectId, personal]);
 
   // informe: abrir el diálogo de impresión cuando todo esté dibujado
   useEffect(() => {
@@ -88,7 +98,8 @@ export function MetricsDashboard({
     return () => clearTimeout(t);
   }, [report, m]);
 
-  const qsExport = new URLSearchParams({ days, ...(userId ? { userId } : {}) }).toString();
+  const qsExport = new URLSearchParams({ days, ...(userId ? { userId } : {}), ...(projectId && !personal ? { projectId } : {}) }).toString();
+  const projectName = projects.find((p) => p.id === projectId)?.name;
   const periodTxt = PERIODS.find((p) => p.value === days)?.label.toLowerCase();
   const granularityTxt = m ? { day: "día", week: "semana", month: "mes" }[m.range.granularity] : "";
 
@@ -106,6 +117,7 @@ export function MetricsDashboard({
             <span className="font-normal text-slate-500">
               {" "}
               · {periodTxt}
+              {projectName ? ` · ${projectName}` : ""}
               {userId && users.length ? ` · ${users.find((u) => u.id === userId)?.name ?? ""}` : ""}
             </span>
           )}
@@ -140,6 +152,21 @@ export function MetricsDashboard({
             </button>
           ))}
         </div>
+        {!personal && projects.length > 1 && (
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            aria-label="Proyecto"
+          >
+            <option value="">Todos los proyectos</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         {!personal && (
         <select
           value={userId}
@@ -166,7 +193,7 @@ export function MetricsDashboard({
           >
             PDF
           </a>
-          {!personal && <AiSummaryButton days={Number(days) || 365} />}
+          {!personal && <AiSummaryButton days={Number(days) || 365} projectId={projectId || undefined} />}
         </span>
       </div>
 
@@ -434,8 +461,8 @@ export function MetricsDashboard({
 
           {!personal && (
             <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-              <BurndownCard />
-              {!userId && <CapacityCard />}
+              <BurndownCard key={`b-${projectId}`} projectId={projectId || undefined} />
+              {!userId && <CapacityCard key={`c-${projectId}`} projectId={projectId || undefined} />}
             </div>
           )}
 

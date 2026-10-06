@@ -10,7 +10,7 @@ export default async function MetricsReportPage({ searchParams }: { searchParams
   return (
     <div className="min-h-screen bg-white">
       <ForceLight />
-      <MetricsDashboard report={{ days: sp.days ?? "30", userId: sp.userId ?? "" }} />
+      <MetricsDashboard report={{ days: sp.days ?? "30", userId: sp.userId ?? "", projectId: sp.projectId ?? "" }} />
     </div>
   );
 }

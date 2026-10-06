@@ -14,6 +14,7 @@ import {
 import { PRIORITIES } from "@/lib/constants";
 import { createRule, runDueRecurrences } from "@/lib/recurring";
 import { createTask, taskIdsOfUser } from "@/lib/tasks";
+import { assertManageProject, defaultProjectId, visibleProjectIds } from "@/lib/projects";
 
 const { tasks } = schema;
 
@@ -26,12 +27,25 @@ export async function GET(req: Request) {
     // genera las tareas recurrentes pendientes (barato: como mucho una vez por minuto)
     await runDueRecurrences();
 
-    // Los miembros solo ven las tareas donde son responsables
+    // Los miembros solo ven las tareas donde son responsables;
+    // los líderes, las de sus proyectos (y las que tengan asignadas); el administrador, todas
     if (!isLeader(actor)) {
       const mine = await taskIdsOfUser(db, actor.id);
       if (!mine.length) return NextResponse.json([]);
       conds.push(inArray(tasks.id, mine));
+    } else {
+      const visible = await visibleProjectIds(db, actor);
+      if (visible) {
+        const mine = await taskIdsOfUser(db, actor.id);
+        conds.push(or(inArray(tasks.projectId, visible.concat("-")), inArray(tasks.id, mine.concat("-")))!);
+      }
     }
+
+    const projectId = searchParams.get("projectId");
+    if (projectId) conds.push(eq(tasks.projectId, projectId));
+    const sprint = searchParams.get("sprintId");
+    if (sprint === "backlog") conds.push(isNull(tasks.sprintId));
+    else if (sprint) conds.push(eq(tasks.sprintId, sprint));
 
     const assignee = searchParams.get("assigneeId");
     if (assignee === "unassigned") conds.push(isNull(tasks.assigneeId));
@@ -59,7 +73,9 @@ export async function POST(req: Request) {
     const actor = await requireActor(req);
     requireLeader(actor);
     const { repeat, assigneeId, assigneeIds, ...data } = taskCreateSchema.parse(await req.json());
-    const input = { ...data, assigneeIds: assigneeIds ?? (assigneeId ? [assigneeId] : []) };
+    const projectId = data.projectId || (await defaultProjectId());
+    await assertManageProject(db, actor, projectId);
+    const input = { ...data, projectId, assigneeIds: assigneeIds ?? (assigneeId ? [assigneeId] : []) };
 
     const task = await db.transaction(async (tx) => {
       const id = await createTask(tx, actor.id, input);

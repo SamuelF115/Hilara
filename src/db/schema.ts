@@ -56,6 +56,54 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
+/** Proyectos: agrupan tareas; sus miembros son quienes pueden verlas (además del administrador) */
+export const projects = sqliteTable("projects", {
+  id: id(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#4f46e5"),
+  description: text("description").notNull().default(""),
+  /** fecha meta del proyecto (YYYY-MM-DD), para el burndown */
+  targetDate: text("target_date"),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const projectMembers = sqliteTable(
+  "project_members",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index("project_members_user_idx").on(t.userId)],
+);
+
+/** Sprints: ciclos de trabajo de un proyecto (PLANNED → ACTIVE → CLOSED) */
+export const sprints = sqliteTable(
+  "sprints",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    goal: text("goal").notNull().default(""),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    status: text("status").notNull().default("PLANNED"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+    /** resumen guardado al cerrar (JSON): comprometido, completado, movidas… */
+    report: text("report"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sprints_project_idx").on(t.projectId)],
+);
+
 export const tasks = sqliteTable(
   "tasks",
   {
@@ -78,6 +126,8 @@ export const tasks = sqliteTable(
     size: text("size"),
     assigneeId: text("assignee_id").references(() => users.id, { onDelete: "set null" }),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+    sprintId: text("sprint_id").references(() => sprints.id, { onDelete: "set null" }),
     /** Papelera: si tiene valor, la tarea está eliminada (se puede restaurar 30 días) */
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     deletedById: text("deleted_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -347,6 +397,8 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
   subtasks: many(subtasks),
   taskTags: many(taskTags),
   taskAssignees: many(taskAssignees),
+  project: one(projects, { fields: [tasks.projectId], references: [projects.id] }),
+  sprint: one(sprints, { fields: [tasks.sprintId], references: [sprints.id] }),
 }));
 
 export const taskAssigneesRelations = relations(taskAssignees, ({ one }) => ({
@@ -375,6 +427,18 @@ export const attachmentsRelations = relations(attachments, ({ one }) => ({
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   actor: one(users, { fields: [notifications.actorId], references: [users.id] }),
   task: one(tasks, { fields: [notifications.taskId], references: [tasks.id] }),
+}));
+
+export const projectsRelations = relations(projects, ({ many }) => ({
+  members: many(projectMembers),
+  sprints: many(sprints),
+}));
+export const projectMembersRelations = relations(projectMembers, ({ one }) => ({
+  project: one(projects, { fields: [projectMembers.projectId], references: [projects.id] }),
+  user: one(users, { fields: [projectMembers.userId], references: [users.id] }),
+}));
+export const sprintsRelations = relations(sprints, ({ one }) => ({
+  project: one(projects, { fields: [sprints.projectId], references: [projects.id] }),
 }));
 
 export const commentsRelations = relations(comments, ({ one }) => ({

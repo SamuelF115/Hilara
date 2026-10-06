@@ -5,6 +5,7 @@ import { handleError, loadTask, notFound, requireActor, requireLeader, subtaskIn
 import { recomputeStatus } from "@/lib/workflow";
 import { HttpError } from "@/lib/api";
 import { isTaskMember } from "@/lib/tasks";
+import { assertManageTask } from "@/lib/projects";
 
 const { tasks, subtasks, activities } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -13,13 +14,11 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const data = subtaskInputSchema.parse(await req.json());
 
     const task = await db.transaction(async (tx) => {
-      const t = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)), columns: { id: true } });
-      if (!t) throw notFound("Tarea no encontrada");
+      await assertManageTask(tx, actor, id);
       if (data.assigneeId && !(await isTaskMember(tx, id, data.assigneeId)))
         throw new HttpError(400, "La subtarea solo puede asignarse a un responsable de la tarea");
       const [{ max }] = await tx

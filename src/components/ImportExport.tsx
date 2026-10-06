@@ -66,7 +66,19 @@ type Row = {
 };
 type Result = { errors: string[]; rows: Row[]; newTags: string[]; valid: number; invalid: number; created: number };
 
-export function ImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+export function ImportModal({
+  onClose,
+  onImported,
+  projects = [],
+  defaultProjectId = "",
+}: {
+  onClose: () => void;
+  onImported: () => void;
+  /** proyectos donde puede crear tareas */
+  projects?: { id: string; name: string }[];
+  defaultProjectId?: string;
+}) {
+  const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || "");
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -81,6 +93,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
       const fd = new FormData();
       fd.append("file", f);
       fd.append("mode", mode);
+      if (projectId) fd.append("projectId", projectId);
       const r = await fetch("/api/import", { method: "POST", body: fd, credentials: "same-origin" });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error ?? `Error ${r.status}`);
@@ -115,6 +128,22 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
             <li>Llénala: una fila por tarea; responsables por email; subtareas en la columna o en la hoja «Subtareas».</li>
             <li>Súbela aquí, revisa la vista previa y confirma.</li>
           </ol>
+          {projects.length > 1 && (
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-slate-600">Crear las tareas en el proyecto</span>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {

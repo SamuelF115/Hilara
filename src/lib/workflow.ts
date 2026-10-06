@@ -1,5 +1,6 @@
 import "server-only";
-import { leaderIds, notify } from "./notify";
+import { notify } from "./notify";
+import { projectLeaderIds } from "./projects";
 import { and, count, eq } from "drizzle-orm";
 import { schema, type DB, type Tx } from "@/db";
 import { STATUS_LABELS, type Status } from "./constants";
@@ -56,8 +57,8 @@ export async function setStatus(
       toStatus: to,
     });
     if (to === "REVIEW") {
-      const t = await conn.query.tasks.findFirst({ where: eq(tasks.id, task.id), columns: { title: true } });
-      await notify(conn, await leaderIds(conn, actorId), {
+      const t = await conn.query.tasks.findFirst({ where: eq(tasks.id, task.id), columns: { title: true, projectId: true } });
+      await notify(conn, (await projectLeaderIds(conn, t?.projectId ?? null)).filter((u) => u !== actorId), {
         type: "REVIEW",
         taskId: task.id,
         actorId,

@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, notFound, requireActor } from "@/lib/api";
 import { isTaskMember } from "@/lib/tasks";
+import { taskAccess } from "@/lib/projects";
 import { stopTimers } from "@/lib/timer";
 
 const { timeEntries, tasks, subtasks } = schema;
@@ -50,9 +51,8 @@ export async function POST(req: Request) {
       await stopTimers(tx, { userId: actor.id });
       if (body.action === "stop") return;
 
-      const t = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, body.taskId), isNull(tasks.deletedAt)), columns: { id: true, status: true } });
-      if (!t) throw notFound("Tarea no encontrada");
-      if (!isLeader(actor) && !(await isTaskMember(tx, t.id, actor.id))) throw new HttpError(403, "Esta tarea no está asignada a ti");
+      const { task: t, manage } = await taskAccess(tx, actor, body.taskId);
+      if (!manage && !(await isTaskMember(tx, t.id, actor.id))) throw new HttpError(403, "Esta tarea no está asignada a ti");
       if (t.status === "DONE") throw new HttpError(409, "La tarea ya está terminada");
       if (body.subtaskId) {
         const s = await tx.query.subtasks.findFirst({ where: eq(subtasks.id, body.subtaskId) });

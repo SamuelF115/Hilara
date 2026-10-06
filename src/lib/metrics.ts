@@ -189,6 +189,8 @@ export async function computeMetrics(opts: {
   now?: Date;
   /** vista personal del miembro: textos en segunda persona */
   personal?: boolean;
+  /** proyectos a incluir (null = todos) */
+  projectIds?: string[] | null;
 }): Promise<Metrics> {
   const now = opts.now ?? new Date();
   await backfillMetrics();
@@ -207,7 +209,12 @@ export async function computeMetrics(opts: {
         completedAt: tasks.completedAt,
       })
       .from(tasks)
-      .where(isNull(tasks.deletedAt)),
+      .where(
+        and(
+          isNull(tasks.deletedAt),
+          opts.projectIds ? inArray(tasks.projectId, opts.projectIds.length ? opts.projectIds : ["-"]) : undefined,
+        ),
+      ),
     db.select({ id: users.id, name: users.name, color: users.color, avatarUpdatedAt: users.avatarUpdatedAt }).from(users).orderBy(asc(users.name)),
     db
       .select({
@@ -369,7 +376,16 @@ export async function computeMetrics(opts: {
   };
 
   // Por persona
-  const peopleList = opts.userId ? team.filter((u) => u.id === opts.userId) : team;
+  let teamShown = team;
+  if (opts.projectIds) {
+    const ids = new Set(
+      opts.projectIds.length
+        ? (await db.select({ u: schema.projectMembers.userId }).from(schema.projectMembers).where(inArray(schema.projectMembers.projectId, opts.projectIds))).map((r) => r.u)
+        : [],
+    );
+    teamShown = team.filter((u) => ids.has(u.id));
+  }
+  const peopleList = opts.userId ? team.filter((u) => u.id === opts.userId) : teamShown;
   const people: Metrics["people"] = peopleList.map((u) => {
     const mine = allTasks.filter((t) => isMember(t.id, u.id));
     const done = doneIn(mine, from, now);

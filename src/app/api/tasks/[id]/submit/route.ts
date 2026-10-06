@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
 import { setStatus, subtaskCounts } from "@/lib/workflow";
 import { assertNotBlocked, isTaskMember } from "@/lib/tasks";
+import { taskAccess } from "@/lib/projects";
 
 const { tasks } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -14,9 +15,8 @@ export async function POST(req: Request, { params }: Ctx) {
     const actor = await requireActor(req);
     const { id } = await params;
     const task = await db.transaction(async (tx) => {
-      const t = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)) });
-      if (!t) throw notFound("Tarea no encontrada");
-      if (!isLeader(actor) && !(await isTaskMember(tx, id, actor.id))) throw new HttpError(403, "Esta tarea no está asignada a ti");
+      const { task: t, manage } = await taskAccess(tx, actor, id);
+      if (!manage && !(await isTaskMember(tx, id, actor.id))) throw new HttpError(403, "Esta tarea no está asignada a ti");
       if ((await subtaskCounts(tx, id)).total > 0)
         throw new HttpError(400, "Esta tarea tiene subtareas: pasa a revisión al completarlas todas");
       if (t.status === "REVIEW" || t.status === "DONE") throw new HttpError(409, "La tarea ya fue enviada");

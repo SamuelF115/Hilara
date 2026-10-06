@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { handleError, isLeader, requireActor } from "@/lib/api";
 import { computeMetrics } from "@/lib/metrics";
+import { db } from "@/db";
+import { scopeProjects } from "@/lib/projects";
 
 const ALLOWED_DAYS = new Set([7, 30, 90, 365]);
 
@@ -17,7 +19,8 @@ export async function GET(req: Request) {
     const leader = isLeader(actor);
     const userId = leader ? searchParams.get("userId") || null : actor.id;
     const personal = !leader || searchParams.get("personal") === "1";
-    return NextResponse.json(await computeMetrics({ days, userId: personal ? actor.id : userId, personal }));
+    const projectIds = leader ? await scopeProjects(db, actor, searchParams.get("projectId")) : null;
+    return NextResponse.json(await computeMetrics({ days, userId: personal ? actor.id : userId, personal, projectIds: personal ? null : projectIds }));
   } catch (err) {
     return handleError(err);
   }

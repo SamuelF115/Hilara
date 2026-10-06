@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { and, asc, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, inArray, isNull, or, sql } from "drizzle-orm";
+import { visibleProjectIds } from "@/lib/projects";
 import { db, schema } from "@/db";
 import { handleError, isLeader, requireActor, taskWith, withCommentCounts } from "@/lib/api";
 import { PRIORITY_LABELS, STATUS_LABELS, type Priority, type Status } from "@/lib/constants";
@@ -15,7 +16,12 @@ export async function POST(req: Request) {
     const actor = await requireActor(req);
     const { ids } = bodySchema.parse(await req.json().catch(() => ({})));
     const conds = [isNull(T.deletedAt)];
-    if (!isLeader(actor)) conds.push(inArray(T.id, (await taskIdsOfUser(db, actor.id)).concat("-")));
+    const mine = (await taskIdsOfUser(db, actor.id)).concat("-");
+    if (!isLeader(actor)) conds.push(inArray(T.id, mine));
+    else {
+      const visible = await visibleProjectIds(db, actor);
+      if (visible) conds.push(or(inArray(T.projectId, visible.concat("-")), inArray(T.id, mine))!);
+    }
     if (ids) conds.push(inArray(T.id, ids.concat("-")));
 
     const rows = await withCommentCounts(
@@ -48,6 +54,8 @@ export async function POST(req: Request) {
       "Tareas",
       [
         { header: "Título", key: "title", width: 40 },
+        { header: "Proyecto", key: "project", width: 18 },
+        { header: "Sprint", key: "sprint", width: 14 },
         { header: "Estado", key: "status", width: 13 },
         { header: "Prioridad", key: "priority", width: 11 },
         { header: "Tamaño", key: "size", width: 8 },
@@ -69,6 +77,8 @@ export async function POST(req: Request) {
       ],
       rows.map((t) => ({
         title: t.title,
+        project: t.project?.name ?? "",
+        sprint: t.sprint?.name ?? "",
         status: STATUS_LABELS[t.status as Status] ?? t.status,
         priority: PRIORITY_LABELS[t.priority as Priority] ?? t.priority,
         size: t.size ?? "",

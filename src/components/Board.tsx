@@ -10,6 +10,7 @@ import { TaskModal } from "./TaskModal";
 import { download, ExportButton, ImportModal } from "./ImportExport";
 import { isTyping, useOpenTaskRequests } from "@/lib/openTask";
 import { Avatar } from "./Avatar";
+import { activeSprint, daysLeftLabel, fmtRange, loadView, saveView, useProjects, type BoardView } from "@/lib/projectsClient";
 
 type Filters = { assigneeId: string; priority: string; q: string; mine: boolean; tagId: string };
 const NO_FILTERS: Filters = { assigneeId: "", priority: "", q: "", mine: false, tagId: "" };
@@ -38,6 +39,30 @@ export function Board({ me: meUser }: { me: User }) {
 
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [creatingIn, setCreatingIn] = useState<Status | null>(null);
+
+  const { projects, reload: reloadProjects } = useProjects();
+  const [view, setViewState] = useState<BoardView>({ projectId: "", sprint: "all" });
+  const setView = (v: BoardView) => {
+    setViewState(v);
+    saveView(v);
+  };
+  // al cargar los proyectos: recuperar la última vista (si sigue existiendo)
+  const viewReady = useRef(false);
+  useEffect(() => {
+    if (!projects || viewReady.current) return;
+    viewReady.current = true;
+    const v = loadView();
+    if (v && (!v.projectId || projects.some((p) => p.id === v.projectId))) setViewState(v);
+  }, [projects]);
+  const project = projects?.find((p) => p.id === view.projectId) ?? null;
+  const current = activeSprint(project);
+  const manageable = useMemo(() => (projects ?? []).filter((p) => p.canManage && !p.archivedAt), [projects]);
+  const canManage = useCallback((t: Task) => manageable.some((p) => p.id === t.projectId), [manageable]);
+  const sprintOf = (v: string) => {
+    if (v === "active") return project ? current?.id ?? null : null;
+    if (v === "all" || v === "backlog") return null;
+    return v;
+  };
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ status: Status; index: number } | null>(null);
@@ -102,11 +127,23 @@ export function Board({ me: meUser }: { me: User }) {
   useEffect(() => {
     api<Tag[]>("/api/tags").then(setTags).catch(() => {});
   }, []);
-  const archivedCount = useMemo(() => tasks.filter(isArchived).length, [tasks]);
 
+  // tareas del proyecto / sprint elegido (antes de los demás filtros)
+  const scoped = useMemo(() => {
+    const activeIds = new Set((projects ?? []).flatMap((p) => p.sprints.filter((x) => x.status === "ACTIVE").map((x) => x.id)));
+    return tasks.filter((t) => {
+      if (view.projectId && t.projectId !== view.projectId) return false;
+      if (view.sprint === "backlog") return !t.sprintId;
+      if (view.sprint === "active") return !!t.sprintId && activeIds.has(t.sprintId);
+      if (view.sprint !== "all") return t.sprintId === view.sprint;
+      return true;
+    });
+  }, [tasks, view, projects]);
+
+  const archivedCount = useMemo(() => scoped.filter(isArchived).length, [scoped]);
   const visible = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
-    return tasks.filter((t) => {
+    return scoped.filter((t) => {
       if (!showArchived && isArchived(t)) return false;
       if (filters.tagId && !t.tags.some((x) => x.id === filters.tagId)) return false;
       const has = (id: string) => t.assignees.some((u) => u.id === id);
@@ -117,7 +154,7 @@ export function Board({ me: meUser }: { me: User }) {
       if (q && !t.title.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [tasks, filters, me, showArchived]);
+  }, [scoped, filters, me, showArchived]);
 
   const columns = useMemo(() => {
     const map = Object.fromEntries(STATUSES.map((s) => [s, [] as Task[]])) as Record<Status, Task[]>;
@@ -127,15 +164,15 @@ export function Board({ me: meUser }: { me: User }) {
 
   const stats = useMemo(
     () => ({
-      open: tasks.filter((t) => t.status !== "DONE").length,
-      overdue: tasks.filter((t) => isOverdue(t.dueDate, t.status)).length,
-      unassigned: tasks.filter((t) => !t.assignees.length && t.status !== "DONE").length,
+      open: scoped.filter((t) => t.status !== "DONE").length,
+      overdue: scoped.filter((t) => isOverdue(t.dueDate, t.status)).length,
+      unassigned: scoped.filter((t) => !t.assignees.length && t.status !== "DONE").length,
     }),
-    [tasks],
+    [scoped],
   );
 
   // El estado es automático (subtareas + revisión): arrastrar solo reordena dentro de la columna (líder)
-  const canDrag = (_t: Task) => leader;
+  const canDrag = (t: Task) => leader && canManage(t);
   const dragStatus = dragId ? tasks.find((t) => t.id === dragId)?.status : undefined;
 
   function computeIndex(e: React.DragEvent, status: Status) {
@@ -195,7 +232,44 @@ export function Board({ me: meUser }: { me: User }) {
     <div className="flex flex-1 flex-col">
       <div className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-4 pt-3">
-          <h1 className="text-base font-semibold">{leader ? "Tablero del equipo" : "Mi tablero"}</h1>
+          <h1 className="text-base font-semibold">{leader ? "Tablero" : "Mi tablero"}</h1>
+          {projects && projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="Proyecto"
+                value={view.projectId}
+                onChange={(e) => {
+                  const p = projects.find((x) => x.id === e.target.value);
+                  setView({ projectId: e.target.value, sprint: activeSprint(p) ? "active" : "all" });
+                }}
+                className="max-w-52 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-medium"
+              >
+                <option value="">Todos los proyectos</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Sprint"
+                value={view.sprint}
+                onChange={(e) => setView({ ...view, sprint: e.target.value })}
+                className="max-w-48 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                <option value="all">Todas las tareas</option>
+                <option value="active">{project ? (current ? `Sprint en curso · ${current.name}` : "Sprint en curso (ninguno)") : "En sprints en curso"}</option>
+                <option value="backlog">Backlog (sin sprint)</option>
+                {project?.sprints
+                  .filter((x) => x.status !== "ACTIVE")
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name} · {x.status === "PLANNED" ? "planeado" : "cerrado"}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           <span
             className="hidden text-xs text-slate-400 lg:inline"
             title="Por hacer → En curso al marcar la primera subtarea → En revisión al completarlas todas → Hecho cuando el líder aprueba"
@@ -208,7 +282,7 @@ export function Board({ me: meUser }: { me: User }) {
             {leader && <span>{stats.unassigned} sin asignar</span>}
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-          {leader && (
+          {leader && manageable.length > 0 && (
             <button
               type="button"
               onClick={() => setImporting(true)}
@@ -221,7 +295,7 @@ export function Board({ me: meUser }: { me: User }) {
             label="Exportar a Excel"
             run={() => download("/api/export/tasks", { method: "POST", body: JSON.stringify({ ids: visible.map((t) => t.id) }) })}
           />
-          {leader && (
+          {leader && manageable.length > 0 && (
             <button
               onClick={() => setCreatingIn("TODO")}
               className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -305,6 +379,24 @@ export function Board({ me: meUser }: { me: User }) {
         </div>
       </div>
 
+      {project && current && view.sprint === "active" && (
+        <div className="mx-auto mt-3 w-full max-w-[1400px] px-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-sm">
+            <span className="font-semibold text-indigo-900">{current.name}</span>
+            <span className="text-slate-600">{fmtRange(current.startDate, current.endDate)} · {daysLeftLabel(current.endDate)}</span>
+            {current.goal && <span className="min-w-0 truncate text-slate-600">🎯 {current.goal}</span>}
+            <span className="text-slate-600">
+              {scoped.filter((t) => t.status === "DONE").length} de {scoped.length} hechas
+            </span>
+            {leader && (
+              <a href="/proyectos" className="ml-auto text-xs font-medium text-indigo-700 hover:underline">
+                Gestionar sprint →
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
       {!leader && !loading && tasks.length === 0 && (
         <p className="mx-auto mt-6 w-full max-w-[1400px] px-4 text-sm text-slate-500">
           No tienes tareas asignadas por ahora.
@@ -365,7 +457,7 @@ export function Board({ me: meUser }: { me: User }) {
                       </button>
                     )}
                   </div>
-                  {leader && status === "TODO" && (
+                  {leader && manageable.length > 0 && status === "TODO" && (
                   <button
                     onClick={() => setCreatingIn(status)}
                     title="Añadir tarea"
@@ -389,6 +481,7 @@ export function Board({ me: meUser }: { me: User }) {
                           {showIndicator && <div className="mb-2 h-1 rounded bg-indigo-400" />}
                           <TaskCard
                             task={t}
+                            showProject={!view.projectId && (projects?.length ?? 0) > 1}
                             dragging={isDragged}
                             draggable={canDrag(t)}
                             onOpen={setOpenTaskId}
@@ -420,13 +513,13 @@ export function Board({ me: meUser }: { me: User }) {
         <footer className="border-t border-slate-200 bg-white">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-4 px-4 py-2 text-xs text-slate-500">
             <span className="font-medium">Carga activa:</span>
-            {users.filter((u) => !u.disabledAt).map((u) => (
+            {users.filter((u) => !u.disabledAt && (!project || project.members.some((m) => m.id === u.id))).map((u) => (
               <button
                 key={u.id}
                 onClick={() => setFilters((f) => ({ ...f, assigneeId: u.id, mine: false }))}
                 className="flex items-center gap-1.5 hover:text-slate-800"
               >
-                <Avatar user={u} size={18} /> {u.name.split(" ")[0]} · {tasks.filter((t) => t.status !== "DONE" && t.assignees.some((a) => a.id === u.id)).length}
+                <Avatar user={u} size={18} /> {u.name.split(" ")[0]} · {scoped.filter((t) => t.status !== "DONE" && t.assignees.some((a) => a.id === u.id)).length}
               </button>
             ))}
           </div>
@@ -440,11 +533,16 @@ export function Board({ me: meUser }: { me: User }) {
           defaultStatus={creatingIn ?? "TODO"}
           users={users}
           me={meUser}
+          defaultProjectId={view.projectId && manageable.some((p) => p.id === view.projectId) ? view.projectId : undefined}
+          defaultSprintId={view.projectId ? sprintOf(view.sprint) : null}
           onClose={() => {
             setOpenTaskId(null);
             setCreatingIn(null);
           }}
-          onChanged={loadTasks}
+          onChanged={() => {
+            loadTasks();
+            reloadProjects();
+          }}
           onDeleted={(id, title) => setUndo({ id, title })}
           onOpenTask={(id) => {
             setCreatingIn(null);
@@ -453,7 +551,14 @@ export function Board({ me: meUser }: { me: User }) {
         />
       )}
 
-      {importing && <ImportModal onClose={() => setImporting(false)} onImported={loadTasks} />}
+      {importing && (
+        <ImportModal
+          onClose={() => setImporting(false)}
+          onImported={loadTasks}
+          projects={manageable}
+          defaultProjectId={manageable.some((p) => p.id === view.projectId) ? view.projectId : manageable.find((p) => p.isDefault)?.id}
+        />
+      )}
       {undo && (
         <div role="status" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
           <span className="max-w-[60vw] truncate">«{undo.title}» se envió a la papelera</span>

@@ -82,6 +82,15 @@ npm run dev               # http://localhost:3000
 - Tareas **sin subtareas**: el responsable pulsa «Marcar como terminada» → En revisión.
 - Nadie cambia el estado arrastrando: en el tablero el líder solo **reordena** dentro de cada columna.
 
+## Proyectos y sprints
+
+- **Proyectos** (menú «Proyectos», líderes): cada tarea pertenece a un proyecto. Todo lo que existía antes quedó en **«General»** (no se puede borrar ni archivar; las personas nuevas entran ahí).
+- **Quién ve qué**: el administrador ve todos los proyectos; un líder solo los proyectos de los que es miembro (y solo gestiona sus tareas); un miembro sigue viendo solo las tareas que tiene asignadas. Quien recibe una tarea pasa a ser miembro del proyecto automáticamente.
+- **Tablero**: selector de proyecto y de vista (sprint en curso, backlog, un sprint concreto o todas). Se recuerda en cada navegador. En la vista de sprint aparece una franja con fechas, días restantes, objetivo y avance.
+- **Sprints** (por proyecto): se planean con nombre, objetivo y fechas; se agregan tareas desde el campo «Sprint» de cada tarea; «Iniciar» (uno en curso por proyecto) y «Cerrar». Al cerrar se guarda un **resumen** (hecho, pendiente, puntos, si se cerró tarde) y las tareas sin terminar pasan a un sprint planeado, a uno nuevo con la misma duración o al backlog.
+- **Burndown** por sprint, proyecto o etiqueta (Métricas y página de Proyectos). Métricas, capacidad, exportación y resumen con IA se pueden filtrar por proyecto.
+- Archivar un proyecto lo oculta de las listas; borrarlo (solo administrador) mueve sus tareas a «General».
+
 ## Más funciones
 
 - **Plantillas**: «Guardar como plantilla» en cualquier tarea; al crear una nueva, «Usar plantilla» rellena título, descripción, responsables, etiquetas y subtareas. Se gestionan en Administración.
@@ -96,7 +105,7 @@ npm run dev               # http://localhost:3000
 - **Papelera**: al eliminar una tarea va a la papelera (con «Deshacer» durante 10 s). Se restaura o se borra definitivamente desde Administración → Papelera; a los 30 días se borra sola con sus archivos.
 - **Auditoría** (solo administradores): ingresos y fallidos, cambios de rol, altas/bajas, claves restablecidas, sesiones cerradas, borrados, importaciones… con IP. Se guarda 1 año.
 - **Sesiones activas** (Mi perfil): lista de dispositivos con la cuenta abierta; cerrar uno o «Cerrar sesión en todos los demás». Un administrador puede cerrar todas las sesiones de otra persona.
-- **Burndown por etiqueta** (Métricas): usa una etiqueta como «proyecto». Con fecha meta (Administración → Etiquetas) muestra la línea ideal y un pronóstico de fin según el ritmo de las últimas 2 semanas. En puntos, tareas u horas estimadas.
+- **Burndown por etiqueta** (Métricas): también sirve una etiqueta como alcance. Con fecha meta (Administración → Etiquetas) muestra la línea ideal y un pronóstico de fin según el ritmo de las últimas 2 semanas. En puntos, tareas u horas estimadas.
 - **Carga vs. capacidad** (Métricas): horas estimadas pendientes de los próximos 7 días frente a las horas por semana de cada persona (40 por defecto; se ajusta en Administración, columna «h/sem»). Descuenta el tiempo ya registrado y avisa de lo que no tiene estimación.
 - **Reordenar subtareas**: el líder las arrastra (⋮⋮) o usa ▲ ▼ en una tarea ya creada.
 - **Notificaciones (campana)**: avisan cuando te asignan una tarea, te mencionan, una tarea queda lista para revisión (a los líderes), o la aprueban / piden cambios (a los responsables). El número de pendientes también aparece en la pestaña del navegador.

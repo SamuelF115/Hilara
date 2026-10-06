@@ -16,7 +16,8 @@ import { audit } from "@/lib/audit";
 import { stopTimers } from "@/lib/timer";
 import { notify } from "@/lib/notify";
 import { PRIORITY_LABELS, type Priority } from "@/lib/constants";
-import { isTaskMember, setAssignees, setDependencies } from "@/lib/tasks";
+import { setAssignees, setDependencies, validSprint } from "@/lib/tasks";
+import { assertManageProject, assertManageTask, ensureProjectMembers, taskAccess } from "@/lib/projects";
 
 const { tasks, comments, activities, timeEntries } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -27,8 +28,8 @@ export async function GET(req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
     const actor = await requireActor(req);
+    const { manage } = await taskAccess(db, actor, id);
     const base = await loadTask(id);
-    if (!isLeader(actor) && !(await isTaskMember(db, id, actor.id))) throw notFound("Tarea no encontrada");
     const [taskSubtasks, taskComments, taskActivities, logged, files] = await Promise.all([
       db.query.subtasks.findMany({
         where: eq(schema.subtasks.taskId, id),
@@ -59,6 +60,7 @@ export async function GET(req: Request, { params }: Ctx) {
     const lm = new Map(logged.map((l) => [l.subtaskId ?? "_", Math.round((Number(l.ms) / 3_600_000) * 100) / 100]));
     return NextResponse.json({
       ...base,
+      canManage: manage,
       subtasks: taskSubtasks.map((s) => ({ ...s, loggedHours: lm.get(s.id) ?? 0 })),
       loggedWithoutSubtask: lm.get("_") ?? 0,
       attachments: files,
@@ -79,8 +81,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     requireLeader(actor);
 
     const result = await db.transaction(async (tx) => {
-      const before = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)) });
-      if (!before) throw notFound("Tarea no encontrada");
+      const before = await assertManageTask(tx, actor, id);
 
       const logs: { type: string; message: string }[] = [];
 
@@ -98,7 +99,31 @@ export async function PATCH(req: Request, { params }: Ctx) {
       if (data.size !== undefined && data.size !== before.size)
         logs.push({ type: "UPDATED", message: `cambió el tamaño a ${data.size ?? "sin tamaño"}` });
 
-      const { tagIds, assigneeIds, assigneeId, dependsOn, ...fields } = data;
+      const { tagIds, assigneeIds, assigneeId, dependsOn, projectId, sprintId, ...fields } = data;
+
+      // cambio de proyecto: hay que poder gestionar el destino; el sprint se reinicia
+      const patch: Partial<typeof tasks.$inferInsert> = {};
+      const targetProject = projectId ?? before.projectId;
+      if (projectId && projectId !== before.projectId) {
+        await assertManageProject(tx, actor, projectId);
+        const p = await tx.query.projects.findFirst({ where: eq(schema.projects.id, projectId), columns: { name: true } });
+        patch.projectId = projectId;
+        patch.sprintId = null;
+        logs.push({ type: "UPDATED", message: `movió la tarea al proyecto «${p?.name}»` });
+        const people = (await tx.select({ u: schema.taskAssignees.userId }).from(schema.taskAssignees).where(eq(schema.taskAssignees.taskId, id))).map((r) => r.u);
+        await ensureProjectMembers(tx, projectId, people);
+      }
+      if (sprintId !== undefined && (sprintId !== before.sprintId || patch.projectId)) {
+        if (sprintId) {
+          patch.sprintId = await validSprint(tx, targetProject!, sprintId);
+          const sp = await tx.query.sprints.findFirst({ where: eq(schema.sprints.id, sprintId), columns: { name: true } });
+          logs.push({ type: "UPDATED", message: `la pasó al sprint «${sp?.name}»` });
+        } else if (before.sprintId && !patch.projectId) {
+          patch.sprintId = null;
+          logs.push({ type: "UPDATED", message: "la sacó del sprint (backlog)" });
+        }
+      }
+      if (Object.keys(patch).length) await tx.update(tasks).set(patch).where(eq(tasks.id, id));
 
       const wanted = assigneeIds ?? (assigneeId !== undefined ? (assigneeId ? [assigneeId] : []) : undefined);
       if (wanted) {
@@ -134,11 +159,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const t = await db.transaction(async (tx) => {
-      const t = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)), columns: { id: true, title: true } });
-      if (!t) throw notFound("Tarea no encontrada");
+      const t = await assertManageTask(tx, actor, id);
       await tx.update(tasks).set({ deletedAt: new Date(), deletedById: actor.id }).where(eq(tasks.id, id));
       await tx.insert(activities).values({ taskId: id, actorId: actor.id, type: "DELETED", message: "envió la tarea a la papelera" });
       await stopTimers(tx, { taskId: id });

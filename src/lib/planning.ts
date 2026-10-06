@@ -14,19 +14,38 @@ const parseDay = (s: string) => {
 };
 const fmtDay = (d: Date) => d.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
 
-// ─── Burndown por etiqueta ──────────────────────────────────────────────────
+// ─── Burndown (por etiqueta, sprint o proyecto) ─────────────────────────────
 
 export type BurnUnit = "points" | "tasks" | "hours";
+export type BurnScope = { kind: "tag" | "sprint" | "project"; id: string };
 
-export async function computeBurndown(tagId: string, unit: BurnUnit, now = new Date()) {
-  const tag = await db.query.tags.findFirst({ where: eq(schema.tags.id, tagId) });
-  if (!tag) throw new HttpError(404, "Etiqueta no encontrada");
-
-  const rows = await db
-    .select({ id: T.id, title: T.title, size: T.size, createdAt: T.createdAt, completedAt: T.completedAt, status: T.status })
-    .from(T)
-    .innerJoin(schema.taskTags, eq(schema.taskTags.taskId, T.id))
-    .where(and(eq(schema.taskTags.tagId, tagId), isNull(T.deletedAt)));
+/** `visible`: proyectos que puede ver quien consulta (null = todos). */
+export async function computeBurndown(sc: BurnScope, unit: BurnUnit, visible: string[] | null = null, now = new Date()) {
+  const inVisible = visible ? inArray(T.projectId, visible.length ? visible : ["-"]) : undefined;
+  const cols = { id: T.id, title: T.title, size: T.size, createdAt: T.createdAt, completedAt: T.completedAt, status: T.status };
+  let info: { id: string; name: string; color: string; targetDate: string | null; startDate: string | null };
+  let rows: { id: string; title: string; size: string | null; createdAt: Date; completedAt: Date | null; status: string }[];
+  if (sc.kind === "tag") {
+    const tag = await db.query.tags.findFirst({ where: eq(schema.tags.id, sc.id) });
+    if (!tag) throw new HttpError(404, "Etiqueta no encontrada");
+    info = { id: tag.id, name: tag.name, color: tag.color, targetDate: tag.targetDate, startDate: null };
+    rows = await db
+      .select(cols)
+      .from(T)
+      .innerJoin(schema.taskTags, eq(schema.taskTags.taskId, T.id))
+      .where(and(eq(schema.taskTags.tagId, sc.id), isNull(T.deletedAt), inVisible));
+  } else if (sc.kind === "sprint") {
+    const sp = await db.query.sprints.findFirst({ where: eq(schema.sprints.id, sc.id), with: { project: { columns: { color: true } } } });
+    if (!sp || (visible && !visible.includes(sp.projectId))) throw new HttpError(404, "Sprint no encontrado");
+    info = { id: sp.id, name: sp.name, color: sp.project.color, targetDate: sp.endDate, startDate: sp.startDate };
+    rows = await db.select(cols).from(T).where(and(eq(T.sprintId, sc.id), isNull(T.deletedAt)));
+  } else {
+    if (visible && !visible.includes(sc.id)) throw new HttpError(404, "Proyecto no encontrado");
+    const pr = await db.query.projects.findFirst({ where: eq(schema.projects.id, sc.id) });
+    if (!pr) throw new HttpError(404, "Proyecto no encontrado");
+    info = { id: pr.id, name: pr.name, color: pr.color, targetDate: pr.targetDate, startDate: null };
+    rows = await db.select(cols).from(T).where(and(eq(T.projectId, sc.id), isNull(T.deletedAt)));
+  }
 
   const hours = new Map<string, number>();
   if (unit === "hours" && rows.length) {
@@ -42,11 +61,13 @@ export async function computeBurndown(tagId: string, unit: BurnUnit, now = new D
     unit === "tasks" ? 1 : unit === "hours" ? (hours.get(t.id) ?? 0) : t.size && t.size in SIZE_POINTS ? SIZE_POINTS[t.size as Size] : 1;
 
   const today = parseDay(ymd(now));
-  const empty = { tag: { id: tag.id, name: tag.name, color: tag.color, targetDate: tag.targetDate }, unit, series: [], total: 0, done: 0, remaining: 0, forecast: null, todayIndex: -1, unestimated: 0, ideal: false };
+  const empty = { scope: { kind: sc.kind, id: info.id, name: info.name, color: info.color, targetDate: info.targetDate }, unit, series: [], total: 0, done: 0, remaining: 0, forecast: null, todayIndex: -1, unestimated: 0, ideal: false };
   if (!rows.length) return empty;
 
-  const start = parseDay(ymd(new Date(Math.min(...rows.map((r) => r.createdAt.getTime())))));
-  const target = tag.targetDate ? parseDay(tag.targetDate) : null;
+  const start = info.startDate
+    ? parseDay(info.startDate)
+    : parseDay(ymd(new Date(Math.min(...rows.map((r) => r.createdAt.getTime())))));
+  const target = info.targetDate ? parseDay(info.targetDate) : null;
   const end = new Date(Math.max(today.getTime(), target?.getTime() ?? 0));
   const spanDays = Math.round((end.getTime() - start.getTime()) / DAY);
   const stepDays = spanDays > 180 ? 7 : spanDays > 90 ? 3 : 1;
@@ -113,7 +134,8 @@ export async function computeBurndown(tagId: string, unit: BurnUnit, now = new D
 
 export const DEFAULT_WEEKLY_HOURS = 40;
 
-export async function computeCapacity(now = new Date()) {
+export async function computeCapacity(visible: string[] | null = null, now = new Date()) {
+  const inVisible = visible ? inArray(T.projectId, visible.length ? visible : ["-"]) : undefined;
   const S = schema.subtasks;
   const today = ymd(now);
   const in7 = ymd(new Date(now.getTime() + 7 * DAY));
@@ -128,12 +150,12 @@ export async function computeCapacity(now = new Date()) {
       .select({ id: S.id, taskId: S.taskId, assigneeId: S.assigneeId, estimate: S.estimateHours, due: S.dueDate, taskDue: T.dueDate })
       .from(S)
       .innerJoin(T, eq(T.id, S.taskId))
-      .where(and(eq(S.done, false), ne(T.status, "DONE"), isNull(T.deletedAt))),
+      .where(and(eq(S.done, false), ne(T.status, "DONE"), isNull(T.deletedAt), inVisible)),
     db
       .select({ taskId: schema.taskAssignees.taskId, userId: schema.taskAssignees.userId })
       .from(schema.taskAssignees)
       .innerJoin(T, eq(T.id, schema.taskAssignees.taskId))
-      .where(and(ne(T.status, "DONE"), isNull(T.deletedAt))),
+      .where(and(ne(T.status, "DONE"), isNull(T.deletedAt), inVisible)),
     db
       .select({
         subtaskId: schema.timeEntries.subtaskId,
@@ -146,7 +168,7 @@ export async function computeCapacity(now = new Date()) {
       .select({ taskId: schema.taskAssignees.taskId, userId: schema.taskAssignees.userId })
       .from(schema.taskAssignees)
       .innerJoin(T, eq(T.id, schema.taskAssignees.taskId))
-      .where(and(ne(T.status, "DONE"), isNull(T.deletedAt), sql`not exists (select 1 from subtasks s where s.task_id = ${T.id})`)),
+      .where(and(ne(T.status, "DONE"), isNull(T.deletedAt), inVisible, sql`not exists (select 1 from subtasks s where s.task_id = ${T.id})`)),
   ]);
 
   const membersOf = new Map<string, string[]>();
@@ -180,7 +202,17 @@ export async function computeCapacity(now = new Date()) {
   }
 
   const r1 = (n: number) => Math.round(n * 10) / 10;
-  return people.map((p) => {
+  // un líder solo ve a las personas de sus proyectos
+  let shown = people;
+  if (visible) {
+    const ids = new Set(
+      visible.length
+        ? (await db.select({ u: schema.projectMembers.userId }).from(schema.projectMembers).where(inArray(schema.projectMembers.projectId, visible))).map((r) => r.u)
+        : [],
+    );
+    shown = people.filter((p) => ids.has(p.id));
+  }
+  return shown.map((p) => {
     const a = acc.get(p.id)!;
     const capacity = p.weeklyHours ?? DEFAULT_WEEKLY_HOURS;
     return {

@@ -128,9 +128,14 @@ export const taskCreateSchema = z.object({
   subtasks: z.array(subtaskInputSchema).max(100).optional().default([]),
   /** si viene, además se crea una regla recurrente con esta tarea como modelo */
   repeat: repeatSchema.nullable().optional(),
+  /** proyecto (si no viene: «General») y sprint opcional */
+  projectId: z.string().nullable().optional(),
+  sprintId: z.string().nullable().optional(),
 });
 
 export const taskUpdateSchema = z.object({
+  projectId: z.string().optional(),
+  sprintId: z.string().nullable().optional(),
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(20000).optional(),
   priority: z.enum(PRIORITIES).optional(),
@@ -209,7 +214,12 @@ export const commentSchema = z.object({
 });
 
 /** Relaciones que devuelve la API para cada tarea del tablero */
-export const taskWith = { assignee: publicUser, createdBy: publicUser } as const;
+export const taskWith = {
+  assignee: publicUser,
+  createdBy: publicUser,
+  project: { columns: { id: true, name: true, color: true } },
+  sprint: { columns: { id: true, name: true, status: true, startDate: true, endDate: true } },
+} as const;
 
 export type Counts = {
   comments: number;
@@ -380,3 +390,25 @@ export async function nextPosition(status: string, conn: typeof db | Tx = db) {
     .where(eq(schema.tasks.status, status));
   return (row?.max ?? -1) + 1;
 }
+
+// ─── Proyectos y sprints ────────────────────────────────────────────────────
+
+const ymdField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida");
+
+export const projectSchema = z.object({
+  name: z.string().trim().min(1, "El proyecto necesita un nombre").max(60),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  description: z.string().max(2000).optional(),
+  targetDate: z.union([ymdField, z.null()]).optional(),
+  memberIds: z.array(z.string()).max(200).optional(),
+});
+export const projectUpdateSchema = projectSchema.partial().extend({ archived: z.boolean().optional() });
+
+export const sprintSchema = z.object({
+  name: z.string().trim().max(60).optional(),
+  goal: z.string().max(1000).optional(),
+  startDate: ymdField,
+  endDate: ymdField,
+});
+export const sprintUpdateSchema = sprintSchema.partial();
+export const sprintCloseSchema = z.object({ moveTo: z.string().min(1).default("backlog") });

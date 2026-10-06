@@ -25,7 +25,13 @@ export type AuditAction =
   | "TASKS_IMPORTED"
   | "TAG_DELETED"
   | "TEMPLATE_DELETED"
-  | "RECURRING_DELETED";
+  | "RECURRING_DELETED"
+  | "PROJECT_CREATED"
+  | "PROJECT_UPDATED"
+  | "PROJECT_ARCHIVED"
+  | "PROJECT_DELETED"
+  | "SPRINT_STARTED"
+  | "SPRINT_CLOSED";
 
 export function clientIp(req: Request | null | undefined) {
   if (!req) return null;

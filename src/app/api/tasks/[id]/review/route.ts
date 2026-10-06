@@ -6,6 +6,7 @@ import { recomputeStatus, setStatus, subtaskCounts } from "@/lib/workflow";
 import { stopTimers } from "@/lib/timer";
 import { notify } from "@/lib/notify";
 import { assigneeIdsOf } from "@/lib/tasks";
+import { assertManageTask } from "@/lib/projects";
 
 const { tasks, subtasks, activities } = schema;
 type Ctx = { params: Promise<{ id: string }> };
@@ -18,13 +19,11 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const body = reviewSchema.parse(await req.json());
 
     const task = await db.transaction(async (tx) => {
-      const t = await tx.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)) });
-      if (!t) throw notFound("Tarea no encontrada");
+      const t = await assertManageTask(tx, actor, id);
       if (t.status !== "REVIEW") throw new HttpError(409, "Solo se pueden revisar tareas que están «En revisión»");
 
       if (body.decision === "approve") {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
-import { isTaskMember } from "@/lib/tasks";
+import { taskAccess } from "@/lib/projects";
 import { isInline } from "@/lib/attachments";
 import { deleteFile, getFile } from "@/lib/storage";
 
@@ -15,7 +15,10 @@ export async function GET(req: Request, { params }: Ctx) {
     const actor = await requireActor(req);
     const { id } = await params;
     const a = await db.query.attachments.findFirst({ where: eq(attachments.id, id) });
-    if (!a || (!isLeader(actor) && !(await isTaskMember(db, a.taskId, actor.id)))) throw notFound("Archivo no encontrado");
+    if (!a) throw notFound("Archivo no encontrado");
+    await taskAccess(db, actor, a.taskId, { deleted: true }).catch(() => {
+      throw notFound("Archivo no encontrado");
+    });
 
     const data = await getFile(a.storageKey).catch(() => {
       throw notFound("El archivo ya no está en el almacenamiento");
@@ -49,11 +52,12 @@ export async function DELETE(req: Request, { params }: Ctx) {
     const result = await db.transaction(async (tx) => {
       const a = await tx.query.attachments.findFirst({ where: eq(attachments.id, id) });
       if (!a) throw notFound("Archivo no encontrado");
-      if (!isLeader(actor)) {
-        if (!(await isTaskMember(tx, a.taskId, actor.id))) throw notFound("Archivo no encontrado");
+      const { manage, task: t } = await taskAccess(tx, actor, a.taskId).catch(() => {
+        throw notFound("Archivo no encontrado");
+      });
+      if (!manage) {
         if (a.uploaderId !== actor.id) throw new HttpError(403, "Solo quien lo subió o un líder puede borrarlo");
-        const t = await tx.query.tasks.findFirst({ where: eq(tasks.id, a.taskId), columns: { status: true } });
-        if (t?.status === "DONE") throw new HttpError(409, "La tarea ya fue aprobada");
+        if (t.status === "DONE") throw new HttpError(409, "La tarea ya fue aprobada");
       }
       await tx.delete(attachments).where(eq(attachments.id, id));
       await tx

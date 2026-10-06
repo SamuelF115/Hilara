@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import type { Tag } from "@/lib/types";
+import type { Project, Tag } from "@/lib/types";
 import { fmtDuration } from "@/lib/timerStore";
 import { Avatar } from "./Avatar";
 import { ChartCard, Legend, LineChart, SERIES } from "./charts";
@@ -10,7 +10,7 @@ import { ChartCard, Legend, LineChart, SERIES } from "./charts";
 // ─── Burndown ────────────────────────────────────────────────────────────────
 
 type Burn = {
-  tag: { id: string; name: string; color: string; targetDate: string | null };
+  scope: { kind: "tag" | "sprint" | "project"; id: string; name: string; color: string; targetDate: string | null };
   unit: "points" | "tasks" | "hours";
   series: { date: string; label: string; remaining: number | null; scope: number | null; ideal: number | null }[];
   total: number;
@@ -24,29 +24,58 @@ type Burn = {
 };
 const UNIT_TXT = { points: ["puntos", "pts"], tasks: ["tareas", "tareas"], hours: ["horas estimadas", "h"] } as const;
 
-export function BurndownCard() {
+type ScopeKey = string; // "sprint:<id>" | "project:<id>" | "tag:<id>"
+
+/**
+ * Burndown de un sprint, un proyecto o una etiqueta.
+ * `fixed`: muestra siempre ese alcance (sin selector), p. ej. dentro de la página de proyectos.
+ */
+export function BurndownCard({ fixed, projectId }: { fixed?: { kind: "sprint" | "project" | "tag"; id: string }; projectId?: string } = {}) {
   const [tags, setTags] = useState<Tag[] | null>(null);
-  const [tagId, setTagId] = useState("");
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [key, setKey] = useState<ScopeKey>(fixed ? `${fixed.kind}:${fixed.id}` : "");
   const [unit, setUnit] = useState<Burn["unit"]>("points");
   const [b, setB] = useState<Burn | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<Tag[]>("/api/tags")
-      .then((list) => {
-        setTags(list);
-        // por defecto: la etiqueta con fecha meta más próxima
-        const withTarget = list.filter((t) => t.targetDate).sort((a, b) => a.targetDate!.localeCompare(b.targetDate!));
-        setTagId((withTarget[0] ?? list[0])?.id ?? "");
+    if (fixed) return;
+    Promise.all([api<Tag[]>("/api/tags"), api<Project[]>("/api/projects")])
+      .then(([tl, pl]) => {
+        setTags(tl);
+        setProjects(pl);
+        // por defecto: el sprint en curso (del proyecto elegido, si hay), si no la etiqueta con fecha meta más próxima
+        const scoped = projectId ? pl.filter((p) => p.id === projectId) : pl;
+        const active = scoped.flatMap((p) => p.sprints.filter((s) => s.status === "ACTIVE"))[0];
+        const withTarget = tl.filter((t) => t.targetDate).sort((a, b) => a.targetDate!.localeCompare(b.targetDate!));
+        setKey(
+          active
+            ? `sprint:${active.id}`
+            : projectId
+              ? `project:${projectId}`
+              : withTarget[0]
+                ? `tag:${withTarget[0].id}`
+                : pl[0]
+                  ? `project:${pl[0].id}`
+                  : tl[0]
+                    ? `tag:${tl[0].id}`
+                    : "",
+        );
       })
       .catch((e) => setError(e.message));
-  }, []);
+  }, [fixed, projectId]);
   useEffect(() => {
-    if (!tagId) return;
-    api<Burn>(`/api/metrics/burndown?tagId=${tagId}&unit=${unit}`)
+    if (!key) return;
+    const [kind, id] = key.split(":");
+    api<Burn>(`/api/metrics/burndown?kind=${kind}&id=${id}&unit=${unit}`)
       .then((r) => (setB(r), setError(null)))
       .catch((e) => setError(e.message));
-  }, [tagId, unit]);
+  }, [key, unit]);
+  const sprintsList = (projects ?? [])
+    .filter((p) => !projectId || p.id === projectId)
+    .flatMap((p) => p.sprints.filter((s) => s.status !== "PLANNED").map((s) => ({ ...s, project: p.name })))
+    .sort((a, b) => Number(b.status === "ACTIVE") - Number(a.status === "ACTIVE") || b.startDate.localeCompare(a.startDate))
+    .slice(0, 20);
 
   const [unitLong, unitShort] = UNIT_TXT[unit];
   const fmt = (v: number) => (unit === "hours" ? `${v} h` : String(v));
@@ -67,14 +96,16 @@ export function BurndownCard() {
 
   return (
     <ChartCard
-      title="Burndown por etiqueta"
+      title={fixed ? "Burndown del sprint" : "Burndown"}
       description={
         <>
-          Trabajo pendiente de las tareas con esa etiqueta. Si la línea real va por encima de la ideal, vamos atrasados.
-          {!b?.ideal && b && " Pon una fecha meta a la etiqueta (Administración → Etiquetas) para ver la línea ideal."}
+          Trabajo pendiente {b?.scope.kind === "sprint" ? "del sprint" : b?.scope.kind === "project" ? "del proyecto" : "de las tareas con esa etiqueta"}. Si la
+          línea real va por encima de la ideal, vamos atrasados.
+          {!b?.ideal && b?.scope.kind === "tag" && " Pon una fecha meta a la etiqueta (Administración → Etiquetas) para ver la línea ideal."}
+          {!b?.ideal && b?.scope.kind === "project" && " Pon una fecha meta al proyecto (Proyectos → Editar) para ver la línea ideal."}
         </>
       }
-      className="lg:col-span-2"
+      className={fixed ? "" : "lg:col-span-2"}
       table={
         b
           ? {
@@ -99,20 +130,48 @@ export function BurndownCard() {
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-        <select
-          value={tagId}
-          onChange={(e) => setTagId(e.target.value)}
-          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
-          aria-label="Etiqueta"
-        >
-          {!tags?.length && <option value="">Sin etiquetas</option>}
-          {tags?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-              {t.targetDate ? ` · meta ${t.targetDate.split("-").reverse().join("/")}` : ""}
-            </option>
-          ))}
-        </select>
+        {!fixed && (
+          <select
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            className="max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+            aria-label="Qué seguir"
+          >
+            {!key && <option value="">Nada que mostrar</option>}
+            {sprintsList.length > 0 && (
+              <optgroup label="Sprints">
+                {sprintsList.map((s) => (
+                  <option key={s.id} value={`sprint:${s.id}`}>
+                    {s.name} · {s.project}
+                    {s.status === "ACTIVE" ? " (en curso)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {!!projects?.length && (
+              <optgroup label="Proyectos">
+                {projects
+                  .filter((p) => !projectId || p.id === projectId)
+                  .map((p) => (
+                    <option key={p.id} value={`project:${p.id}`}>
+                      {p.name}
+                      {p.targetDate ? ` · meta ${p.targetDate.split("-").reverse().join("/")}` : ""}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
+            {!!tags?.length && (
+              <optgroup label="Etiquetas">
+                {tags.map((t) => (
+                  <option key={t.id} value={`tag:${t.id}`}>
+                    {t.name}
+                    {t.targetDate ? ` · meta ${t.targetDate.split("-").reverse().join("/")}` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        )}
         <div className="flex rounded-md bg-slate-100 p-0.5 text-xs" role="radiogroup" aria-label="Unidad">
           {(["points", "tasks", "hours"] as const).map((u) => (
             <button
@@ -128,13 +187,17 @@ export function BurndownCard() {
         </div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {b && b.total === 0 && <p className="py-10 text-center text-sm text-slate-500">No hay tareas con esta etiqueta.</p>}
+      {b && b.total === 0 && (
+        <p className="py-10 text-center text-sm text-slate-500">
+          {b.scope.kind === "sprint" ? "Este sprint no tiene tareas." : b.scope.kind === "project" ? "Este proyecto no tiene tareas." : "No hay tareas con esta etiqueta."}
+        </p>
+      )}
       {b && b.total > 0 && (
         <>
           <p className="mb-2 text-sm text-[var(--ink-2)]">
             <span className="mr-1 inline-flex items-center gap-1 font-medium text-[var(--ink-1)]">
-              <span className="h-2 w-2 rounded-full" style={{ background: b.tag.color }} aria-hidden />
-              {b.tag.name}:
+              <span className="h-2 w-2 rounded-full" style={{ background: b.scope.color }} aria-hidden />
+              {b.scope.name}:
             </span>
             <strong className="text-[var(--ink-1)]">{fmt(b.remaining)}</strong> {unit === "hours" ? "pendientes" : `${unitLong} pendientes`} de{" "}
             {fmt(b.total)} · {status}
@@ -178,12 +241,12 @@ type Cap = {
   backlogWeeks: number | null;
 };
 
-export function CapacityCard() {
+export function CapacityCard({ projectId }: { projectId?: string } = {}) {
   const [rows, setRows] = useState<Cap[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<Cap[]>("/api/metrics/capacity").then(setRows).catch((e) => setError(e.message));
-  }, []);
+    api<Cap[]>(`/api/metrics/capacity${projectId ? `?projectId=${projectId}` : ""}`).then(setRows).catch((e) => setError(e.message));
+  }, [projectId]);
   // se muestran las personas con capacidad o con trabajo asignado
   const list = (rows ?? []).filter((r) => r.role === "MEMBER" || r.totalHours > 0 || r.unestimated > 0);
   const scale = Math.max(1.25, ...list.map((r) => r.load ?? 0));

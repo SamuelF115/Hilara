@@ -279,6 +279,37 @@ async function main() {
   // «Documentar API» espera a que la pantalla de login esté hecha (sin responsable aún)
   await db.insert(schema.taskDependencies).values({ taskId: docs, dependsOnId: login });
 
+  // Proyectos: «General» (historial) y «Portal de clientes» (las 5 tareas de ejemplo) con un sprint en curso
+  const carlos = (await db.select({ id: users.id }).from(users).where(eq(users.email, "carlos@equipo.dev")))[0];
+  const [general, portal] = await db
+    .insert(schema.projects)
+    .values([
+      { name: "General", description: "Proyecto por defecto", color: "#64748b", createdById: ana.id },
+      { name: "Portal de clientes", description: "Nueva web donde los clientes consultan sus pedidos.", color: "#4f46e5", targetDate: isoDay(30), createdById: ana.id },
+    ])
+    .returning();
+  await db.insert(schema.appMeta).values({ key: "default_project", value: general.id }).onConflictDoNothing();
+  await db.insert(schema.projectMembers).values([
+    ...[ana, luis, sofia].map((u) => ({ projectId: general.id, userId: u.id })),
+    ...[ana, carlos, luis, sofia].map((u) => ({ projectId: portal.id, userId: u.id })),
+  ]);
+  const [sprint1] = await db
+    .insert(schema.sprints)
+    .values([
+      { projectId: portal.id, name: "Sprint 1", goal: "Login y base técnica listos", startDate: isoDay(-5), endDate: isoDay(8), status: "ACTIVE", startedAt: new Date(Date.now() - 5 * DAY) },
+      { projectId: portal.id, name: "Sprint 2", goal: "", startDate: isoDay(9), endDate: isoDay(22) },
+    ])
+    .returning();
+  await db.update(tasks).set({ projectId: general.id });
+  for (const [i, t] of created.entries()) {
+    // se crearon al planear el sprint (hace 6 días)
+    await db
+      .update(tasks)
+      .set({ projectId: portal.id, sprintId: seedTasks[i].title === "Documentar API" ? null : sprint1.id, createdAt: new Date(Date.now() - 6 * DAY) })
+      .where(eq(tasks.id, t.id));
+    await db.update(activities).set({ createdAt: new Date(Date.now() - 6 * DAY) }).where(eq(activities.taskId, t.id));
+  }
+
   // Plantilla y tarea recurrente de ejemplo
   await db.insert(schema.taskTemplates).values({
     name: "Nueva funcionalidad",
@@ -310,6 +341,7 @@ async function main() {
     createdById: ana.id,
     payload: JSON.stringify({
       title: "Reporte semanal",
+      projectId: portal.id,
       description: "Resumen de avances, bloqueos y próximos pasos.",
       priority: "MEDIUM",
       size: "S",
@@ -325,7 +357,7 @@ async function main() {
   console.log(`Seed listo: 4 usuarios, ${5 + history} tareas (incluye ${history} de historial para Métricas).`);
   console.log(`Cuentas demo (contraseña "${DEMO_PASSWORD}"):`);
   console.log("  Admin:   ana@equipo.dev");
-  console.log("  Líder:   carlos@equipo.dev");
+  console.log("  Líder:   carlos@equipo.dev (solo ve «Portal de clientes»)");
   console.log("  Miembro: luis@equipo.dev, sofia@equipo.dev");
 }
 

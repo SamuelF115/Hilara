@@ -5,6 +5,7 @@ import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { addSheet, newBook, stamp, xlsxResponse } from "@/lib/excel";
 import { computeMetrics } from "@/lib/metrics";
 import { computeCapacity } from "@/lib/planning";
+import { scopeProjects } from "@/lib/projects";
 
 const hrs = (h: number | null) => (h === null ? null : Math.round(h * 10) / 10);
 const pct = (r: number | null) => (r === null ? null : r);
@@ -18,7 +19,8 @@ export async function GET(req: Request) {
     const days = daysRaw && daysRaw !== "all" ? Math.max(1, Math.min(3650, Number(daysRaw) || 30)) : null;
     // los miembros solo pueden exportar sus propias métricas
     const userId = isLeader(actor) ? sp.get("userId") || null : actor.id;
-    const m = await computeMetrics({ days, userId, personal: !isLeader(actor) });
+    const projectIds = isLeader(actor) ? await scopeProjects(db, actor, sp.get("projectId")) : null;
+    const m = await computeMetrics({ days, userId, personal: !isLeader(actor), projectIds });
     const who = userId
       ? ((await db.query.users.findFirst({ where: eq(schema.users.id, userId), columns: { name: true } }))?.name ?? "")
       : "Todo el equipo";
@@ -126,7 +128,7 @@ export async function GET(req: Request) {
       m.byPriority.map((b) => ({ p: PRIORITY_LABELS[b.priority], n: b.completed, c: hrs(b.medianCycleHours) })),
     );
     if (isLeader(actor) && !userId) {
-      const cap = await computeCapacity();
+      const cap = await computeCapacity(projectIds);
       addSheet(
         wb,
         "Carga vs capacidad",

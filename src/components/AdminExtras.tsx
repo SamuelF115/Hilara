@@ -453,11 +453,13 @@ const AUDIT_GROUPS: [string, string, string[]][] = [
   ["security", "Accesos", ["LOGIN", "LOGIN_FAILED", "LOGOUT_ALL", "SESSION_REVOKED", "PASSWORD_CHANGED", "PASSWORD_RESET", "USER_SESSIONS_CLOSED"]],
   ["team", "Equipo", ["USER_CREATED", "USER_UPDATED", "USER_ROLE", "USER_DISABLED", "USER_ENABLED", "USER_DELETED", "CAPACITY"]],
   ["data", "Datos", ["TASK_DELETED", "TASK_RESTORED", "TASK_PURGED", "TASKS_IMPORTED", "TAG_DELETED", "TEMPLATE_DELETED", "RECURRING_DELETED"]],
+  ["projects", "Proyectos", ["PROJECT_CREATED", "PROJECT_UPDATED", "PROJECT_ARCHIVED", "PROJECT_DELETED", "SPRINT_STARTED", "SPRINT_CLOSED"]],
 ];
 const AUDIT_TONE: Record<string, string> = {
   LOGIN_FAILED: "bg-red-50 text-red-700",
   USER_DELETED: "bg-red-50 text-red-700",
   TASK_PURGED: "bg-red-50 text-red-700",
+  PROJECT_DELETED: "bg-red-50 text-red-700",
   USER_ROLE: "bg-amber-50 text-amber-800",
   PASSWORD_RESET: "bg-amber-50 text-amber-800",
   USER_DISABLED: "bg-amber-50 text-amber-800",
@@ -484,6 +486,12 @@ const AUDIT_LABEL: Record<string, string> = {
   TAG_DELETED: "Etiqueta",
   TEMPLATE_DELETED: "Plantilla",
   RECURRING_DELETED: "Recurrente",
+  PROJECT_CREATED: "Proyecto nuevo",
+  PROJECT_UPDATED: "Proyecto",
+  PROJECT_ARCHIVED: "Archivado",
+  PROJECT_DELETED: "Proyecto borrado",
+  SPRINT_STARTED: "Sprint iniciado",
+  SPRINT_CLOSED: "Sprint cerrado",
 };
 
 export function AuditLog() {

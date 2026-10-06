@@ -5,6 +5,7 @@ import { handleError, isLeader, requireActor, requireAdmin, userSchema } from "@
 import { generateTempPassword, hashPassword } from "@/lib/auth";
 import { ROLE_LABELS, USER_COLORS, type Role } from "@/lib/constants";
 import { audit } from "@/lib/audit";
+import { defaultProjectId, ensureProjectMembers } from "@/lib/projects";
 
 const { users, tasks } = schema;
 
@@ -69,6 +70,8 @@ export async function POST(req: Request) {
         mustChangePassword: true,
       })
       .returning({ id: users.id, name: users.name, email: users.email, role: users.role, color: users.color });
+    // todo el equipo está en «General»
+    await ensureProjectMembers(db, await defaultProjectId(), [user.id]);
     await audit({
       actor,
       action: "USER_CREATED",

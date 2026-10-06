@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, HttpError, isLeader, loadTask, notFound, requireActor } from "@/lib/api";
-import { canToggleSubtask, isTaskMember } from "@/lib/tasks";
+import { canToggleSubtask } from "@/lib/tasks";
+import { taskAccess } from "@/lib/projects";
 import { checkFile, cleanName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TASK } from "@/lib/attachments";
 import { deleteFile, putFile } from "@/lib/storage";
 
@@ -20,12 +21,8 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
     const { id } = await params;
-    const task = await db.query.tasks.findFirst({ where: and(eq(tasks.id, id), isNull(tasks.deletedAt)), columns: { id: true, status: true } });
-    if (!task) throw notFound("Tarea no encontrada");
-    if (!isLeader(actor)) {
-      if (!(await isTaskMember(db, id, actor.id))) throw notFound("Tarea no encontrada");
-      if (task.status === "DONE") throw new HttpError(409, "La tarea ya fue aprobada");
-    }
+    const { task, manage } = await taskAccess(db, actor, id);
+    if (!manage && task.status === "DONE") throw new HttpError(409, "La tarea ya fue aprobada");
 
     // tamaño total antes de leer el cuerpo
     const len = Number(req.headers.get("content-length") ?? 0);

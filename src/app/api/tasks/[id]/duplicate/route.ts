@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { handleError, loadTask, notFound, requireActor, requireLeader } from "@/lib/api";
 import { assigneeIdsOf, createTask } from "@/lib/tasks";
+import { assertManageTask } from "@/lib/projects";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -10,11 +11,10 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const actor = await requireActor(req);
-    requireLeader(actor);
     const { id } = await params;
     const task = await db.transaction(async (tx) => {
-      const t = await tx.query.tasks.findFirst({ where: and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)) });
-      if (!t) throw notFound("Tarea no encontrada");
+      const t = await assertManageTask(tx, actor, id);
+      const sprint = t.sprintId ? await tx.query.sprints.findFirst({ where: eq(schema.sprints.id, t.sprintId), columns: { status: true } }) : null;
       const [subs, tagRows, deps, people] = await Promise.all([
         tx.select().from(schema.subtasks).where(eq(schema.subtasks.taskId, id)).orderBy(asc(schema.subtasks.position)),
         tx.select({ id: schema.taskTags.tagId }).from(schema.taskTags).where(eq(schema.taskTags.taskId, id)),
@@ -33,6 +33,8 @@ export async function POST(req: Request, { params }: Ctx) {
           priority: t.priority,
           dueDate: t.dueDate,
           size: t.size,
+          projectId: t.projectId,
+          sprintId: sprint && sprint.status !== "CLOSED" ? t.sprintId : null,
           assigneeIds: people.filter((p) => active.has(p)),
           tagIds: tagRows.map((r) => r.id),
           dependsOn: deps.map((d) => d.id),
