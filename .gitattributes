@@ -1,0 +1,7 @@
+# Saltos de línea uniformes entre Windows y Linux (evita cambios "fantasma")
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.xlsx binary
+*.docx binary

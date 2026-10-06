@@ -1,0 +1,30 @@
+# dependencias y compilación
+node_modules
+.next
+out
+*.tsbuildinfo
+next-env.d.ts
+
+# secretos: NUNCA subir
+.env
+.env*.local
+
+# datos locales (base de datos, copias y archivos subidos)
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+uploads
+
+# documentos de trabajo (se guardan fuera del repositorio)
+*.xlsx
+*.docx
+~$*
+
+# sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*

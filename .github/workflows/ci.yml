@@ -1,0 +1,60 @@
+# Revisión automática: se ejecuta en cada push y en cada pull request.
+# Si algo falla, GitHub marca el commit con una ✗ roja y envía un correo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tipos, base de datos y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # base de datos temporal solo para la prueba (no toca datos reales)
+      DATABASE_URL: file:./ci.db
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Revisar tipos (TypeScript)
+        run: npm run typecheck
+
+      - name: Crear la base de datos y cargar datos de ejemplo
+        run: npm run setup
+
+      - name: Migración idempotente (se puede correr dos veces)
+        run: npm run db:push
+
+      - name: Compilar la aplicación
+        run: npm run build
+
+      - name: Probar que arranca y responde
+        run: |
+          npm start -- -p 3100 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3100/login || true)
+            if [ "$code" = "200" ]; then echo "La app responde ($code)"; exit 0; fi
+            sleep 1
+          done
+          echo "La app no respondió"; exit 1

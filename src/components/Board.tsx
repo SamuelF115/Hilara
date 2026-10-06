@@ -1,0 +1,482 @@
+"use client";
+
+import { isLeaderRole } from "@/lib/constants";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ARCHIVE_AFTER_DAYS, PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type Status } from "@/lib/constants";
+import { api, isOverdue } from "@/lib/client";
+import type { Tag, Task, User } from "@/lib/types";
+import { TaskCard } from "./TaskCard";
+import { TaskModal } from "./TaskModal";
+import { download, ExportButton, ImportModal } from "./ImportExport";
+import { isTyping, useOpenTaskRequests } from "@/lib/openTask";
+import { Avatar } from "./Avatar";
+
+type Filters = { assigneeId: string; priority: string; q: string; mine: boolean; tagId: string };
+const NO_FILTERS: Filters = { assigneeId: "", priority: "", q: "", mine: false, tagId: "" };
+
+/** Tarea hecha hace más de ARCHIVE_AFTER_DAYS → archivada (se oculta del tablero). */
+function isArchived(t: Task) {
+  if (t.status !== "DONE" || !t.completedAt) return false;
+  return Date.now() - new Date(t.completedAt).getTime() > ARCHIVE_AFTER_DAYS * 86_400_000;
+}
+
+const COLUMN_ACCENT: Record<Status, string> = {
+  TODO: "bg-slate-400",
+  IN_PROGRESS: "bg-blue-500",
+  REVIEW: "bg-amber-500",
+  DONE: "bg-emerald-500",
+};
+
+export function Board({ me: meUser }: { me: User }) {
+  const me = meUser.id;
+  const leader = isLeaderRole(meUser.role);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [creatingIn, setCreatingIn] = useState<Status | null>(null);
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ status: Status; index: number } | null>(null);
+
+  const loadUsers = useCallback(async () => {
+    setUsers(await api<User[]>("/api/users"));
+  }, []);
+
+  const loadTasks = useCallback(async () => {
+    try {
+      setTasks(await api<Task[]>("/api/tasks"));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUsers().catch((e) => setError((e as Error).message));
+    loadTasks();
+  }, [loadUsers, loadTasks]);
+
+  // Refresco ligero para ver cambios de otros miembros del equipo
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!dragId && !openTaskId && !creatingIn && document.visibilityState === "visible") loadTasks();
+    }, 15000);
+    return () => clearInterval(t);
+  }, [dragId, openTaskId, creatingIn, loadTasks]);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  // aviso «Tarea enviada a la papelera · Deshacer»
+  const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  useOpenTaskRequests(useCallback((id: string) => setOpenTaskId(id), []));
+  // Atajos: N = nueva tarea (líder), / = buscar
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey || openTaskId || creatingIn) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if ((e.key === "n" || e.key === "N") && leader) {
+        e.preventDefault();
+        setCreatingIn("TODO");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [leader, openTaskId, creatingIn]);
+
+  const [showArchived, setShowArchived] = useState(false);
+  const [tags, setTags] = useState<Tag[]>([]);
+  useEffect(() => {
+    api<Tag[]>("/api/tags").then(setTags).catch(() => {});
+  }, []);
+  const archivedCount = useMemo(() => tasks.filter(isArchived).length, [tasks]);
+
+  const visible = useMemo(() => {
+    const q = filters.q.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (!showArchived && isArchived(t)) return false;
+      if (filters.tagId && !t.tags.some((x) => x.id === filters.tagId)) return false;
+      const has = (id: string) => t.assignees.some((u) => u.id === id);
+      if (filters.mine && !has(me)) return false;
+      if (filters.assigneeId === "unassigned" && t.assignees.length) return false;
+      if (filters.assigneeId && filters.assigneeId !== "unassigned" && !has(filters.assigneeId)) return false;
+      if (filters.priority && t.priority !== filters.priority) return false;
+      if (q && !t.title.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [tasks, filters, me, showArchived]);
+
+  const columns = useMemo(() => {
+    const map = Object.fromEntries(STATUSES.map((s) => [s, [] as Task[]])) as Record<Status, Task[]>;
+    for (const t of [...visible].sort((a, b) => a.position - b.position)) map[t.status].push(t);
+    return map;
+  }, [visible]);
+
+  const stats = useMemo(
+    () => ({
+      open: tasks.filter((t) => t.status !== "DONE").length,
+      overdue: tasks.filter((t) => isOverdue(t.dueDate, t.status)).length,
+      unassigned: tasks.filter((t) => !t.assignees.length && t.status !== "DONE").length,
+    }),
+    [tasks],
+  );
+
+  // El estado es automático (subtareas + revisión): arrastrar solo reordena dentro de la columna (líder)
+  const canDrag = (_t: Task) => leader;
+  const dragStatus = dragId ? tasks.find((t) => t.id === dragId)?.status : undefined;
+
+  function computeIndex(e: React.DragEvent, status: Status) {
+    const container = e.currentTarget as HTMLElement;
+    const cards = Array.from(container.querySelectorAll<HTMLElement>("[data-task-id]")).filter(
+      (el) => el.dataset.taskId !== dragId,
+    );
+    let index = cards.length;
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) {
+        index = i;
+        break;
+      }
+    }
+    // Traducir índice visible (con filtros) a índice real de la columna completa
+    const visibleIds = cards.map((c) => c.dataset.taskId!);
+    const full = tasks
+      .filter((t) => t.status === status && t.id !== dragId)
+      .sort((a, b) => a.position - b.position)
+      .map((t) => t.id);
+    if (index >= visibleIds.length) {
+      const lastVisible = visibleIds[visibleIds.length - 1];
+      return { visualIndex: index, realIndex: lastVisible ? full.indexOf(lastVisible) + 1 : full.length };
+    }
+    return { visualIndex: index, realIndex: full.indexOf(visibleIds[index]) };
+  }
+
+  async function handleDrop(status: Status, realIndex: number) {
+    const id = dragId;
+    setDragId(null);
+    setDropTarget(null);
+    if (!id) return;
+
+    // Actualización optimista
+    setTasks((prev) => {
+      const moving = prev.find((t) => t.id === id);
+      if (!moving) return prev;
+      const col = prev.filter((t) => t.status === status && t.id !== id).sort((a, b) => a.position - b.position);
+      col.splice(realIndex, 0, { ...moving, status });
+      const positions = new Map(col.map((t, i) => [t.id, i]));
+      return prev.map((t) =>
+        positions.has(t.id) ? { ...t, status: t.id === id ? status : t.status, position: positions.get(t.id)! } : t,
+      );
+    });
+
+    try {
+      await api(`/api/tasks/${id}/move`, { method: "POST", body: JSON.stringify({ status, index: realIndex }) });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      loadTasks();
+    }
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-4 pt-3">
+          <h1 className="text-base font-semibold">{leader ? "Tablero del equipo" : "Mi tablero"}</h1>
+          <span
+            className="hidden text-xs text-slate-400 lg:inline"
+            title="Por hacer → En curso al marcar la primera subtarea → En revisión al completarlas todas → Hecho cuando el líder aprueba"
+          >
+            ⓘ El estado avanza solo con las subtareas
+          </span>
+          <div className="flex gap-3 text-xs text-slate-500">
+            <span>{stats.open} abiertas</span>
+            <span className={stats.overdue ? "font-medium text-red-600" : ""}>{stats.overdue} vencidas</span>
+            {leader && <span>{stats.unassigned} sin asignar</span>}
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+          {leader && (
+            <button
+              type="button"
+              onClick={() => setImporting(true)}
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              Importar
+            </button>
+          )}
+          <ExportButton
+            label="Exportar a Excel"
+            run={() => download("/api/export/tasks", { method: "POST", body: JSON.stringify({ ids: visible.map((t) => t.id) }) })}
+          />
+          {leader && (
+            <button
+              onClick={() => setCreatingIn("TODO")}
+              className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              + Nueva tarea{" "}
+              <kbd className="ml-1 hidden rounded border border-white/40 px-1 font-mono text-[10px] sm:inline">N</kbd>
+            </button>
+          )}
+          </div>
+        </div>
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-3">
+          <input
+            ref={searchRef}
+            aria-label="Buscar tareas (atajo: /)"
+            value={filters.q}
+            onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
+            placeholder="Buscar…  /"
+            className="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          />
+          {leader && (
+          <select
+            value={filters.assigneeId}
+            onChange={(e) => setFilters((f) => ({ ...f, assigneeId: e.target.value, mine: false }))}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Todos los responsables</option>
+            <option value="unassigned">Sin asignar</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+                {u.disabledAt ? " (desactivado)" : ""}
+              </option>
+            ))}
+          </select>
+          )}
+          <select
+            value={filters.priority}
+            onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Todas las prioridades</option>
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+          {tags.length > 0 && (
+            <select
+              value={filters.tagId}
+              onChange={(e) => setFilters((f) => ({ ...f, tagId: e.target.value }))}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              aria-label="Etiqueta"
+            >
+              <option value="">Todas las etiquetas</option>
+              {tags.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {leader && (
+          <label className="flex items-center gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={filters.mine}
+              onChange={(e) => setFilters((f) => ({ ...f, mine: e.target.checked, assigneeId: "" }))}
+            />
+            Mis tareas
+          </label>
+          )}
+          {(filters.q || filters.assigneeId || filters.priority || filters.mine || filters.tagId) && (
+            <button
+              onClick={() => setFilters(NO_FILTERS)}
+              className="text-sm text-indigo-600 hover:underline"
+            >
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!leader && !loading && tasks.length === 0 && (
+        <p className="mx-auto mt-6 w-full max-w-[1400px] px-4 text-sm text-slate-500">
+          No tienes tareas asignadas por ahora.
+        </p>
+      )}
+
+      {error && (
+        <div className="mx-auto mt-3 w-full max-w-[1400px] px-4">
+          <div className="flex items-center justify-between rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+            <button onClick={() => setError(null)} className="font-medium">
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-[1400px] flex-1 overflow-x-auto px-4 py-4">
+        {loading ? (
+          <p className="text-sm text-slate-500">Cargando…</p>
+        ) : (
+          <div className="grid min-w-[1000px] grid-cols-4 gap-4">
+            {STATUSES.map((status) => (
+              <section
+                key={status}
+                data-column={status}
+                className={`flex min-h-[60vh] flex-col rounded-xl bg-slate-100/80 p-2 transition ${
+                  dropTarget?.status === status ? "ring-2 ring-indigo-300" : ""
+                } ${dragId && dragStatus !== status ? "opacity-50" : ""}`}
+                onDragOver={(e) => {
+                  if (!dragId || dragStatus !== status) return; // no se cambia de columna arrastrando
+                  e.preventDefault();
+                  const { visualIndex } = computeIndex(e, status);
+                  if (dropTarget?.status !== status || dropTarget.index !== visualIndex)
+                    setDropTarget({ status, index: visualIndex });
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragStatus !== status) return;
+                  handleDrop(status, computeIndex(e, status).realIndex);
+                }}
+              >
+                <div className="mb-2 flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${COLUMN_ACCENT[status]}`} />
+                    <h2 className="text-sm font-semibold text-slate-700">{STATUS_LABELS[status]}</h2>
+                    <span className="rounded-full bg-white px-2 text-xs text-slate-500">{columns[status].length}</span>
+                    {status === "DONE" && archivedCount > 0 && (
+                      <button
+                        onClick={() => setShowArchived((v) => !v)}
+                        className="text-xs text-slate-500 hover:text-slate-800 hover:underline"
+                        title={`Las tareas hechas hace más de ${ARCHIVE_AFTER_DAYS} días se archivan`}
+                      >
+                        {showArchived ? "Ocultar archivadas" : `+${archivedCount} archivadas`}
+                      </button>
+                    )}
+                  </div>
+                  {leader && status === "TODO" && (
+                  <button
+                    onClick={() => setCreatingIn(status)}
+                    title="Añadir tarea"
+                    className="rounded px-1.5 text-lg leading-none text-slate-400 hover:bg-white hover:text-slate-700"
+                  >
+                    +
+                  </button>
+                  )}
+                </div>
+                <div className="flex flex-1 flex-col gap-2">
+                  {(() => {
+                    // índice "visual" = posición entre tarjetas que no se están arrastrando
+                    let vi = 0;
+                    return columns[status].map((t) => {
+                      const isDragged = t.id === dragId;
+                      const showIndicator =
+                        !isDragged && dropTarget?.status === status && dropTarget.index === vi;
+                      if (!isDragged) vi++;
+                      return (
+                        <div key={t.id}>
+                          {showIndicator && <div className="mb-2 h-1 rounded bg-indigo-400" />}
+                          <TaskCard
+                            task={t}
+                            dragging={isDragged}
+                            draggable={canDrag(t)}
+                            onOpen={setOpenTaskId}
+                            onDragStart={setDragId}
+                            onDragEnd={() => {
+                              setDragId(null);
+                              setDropTarget(null);
+                            }}
+                          />
+                        </div>
+                      );
+                    });
+                  })()}
+                  {dropTarget?.status === status &&
+                    dropTarget.index >= columns[status].filter((t) => t.id !== dragId).length && (
+                      <div className="h-1 rounded bg-indigo-400" />
+                    )}
+                  {columns[status].length === 0 && !dropTarget && (
+                    <p className="px-1 py-6 text-center text-xs text-slate-400">Sin tareas</p>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {leader && users.length > 0 && (
+        <footer className="border-t border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-4 px-4 py-2 text-xs text-slate-500">
+            <span className="font-medium">Carga activa:</span>
+            {users.filter((u) => !u.disabledAt).map((u) => (
+              <button
+                key={u.id}
+                onClick={() => setFilters((f) => ({ ...f, assigneeId: u.id, mine: false }))}
+                className="flex items-center gap-1.5 hover:text-slate-800"
+              >
+                <Avatar user={u} size={18} /> {u.name.split(" ")[0]} · {tasks.filter((t) => t.status !== "DONE" && t.assignees.some((a) => a.id === u.id)).length}
+              </button>
+            ))}
+          </div>
+        </footer>
+      )}
+
+      {(openTaskId || creatingIn) && (
+        <TaskModal
+          key={openTaskId ?? "new"}
+          taskId={openTaskId}
+          defaultStatus={creatingIn ?? "TODO"}
+          users={users}
+          me={meUser}
+          onClose={() => {
+            setOpenTaskId(null);
+            setCreatingIn(null);
+          }}
+          onChanged={loadTasks}
+          onDeleted={(id, title) => setUndo({ id, title })}
+          onOpenTask={(id) => {
+            setCreatingIn(null);
+            setOpenTaskId(id);
+          }}
+        />
+      )}
+
+      {importing && <ImportModal onClose={() => setImporting(false)} onImported={loadTasks} />}
+      {undo && (
+        <div role="status" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
+          <span className="max-w-[60vw] truncate">«{undo.title}» se envió a la papelera</span>
+          <button
+            onClick={async () => {
+              const id = undo.id;
+              setUndo(null);
+              try {
+                await api(`/api/trash/${id}`, { method: "POST" });
+                loadTasks();
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+            className="font-semibold text-indigo-300 hover:text-indigo-200"
+          >
+            Deshacer
+          </button>
+          <button onClick={() => setUndo(null)} aria-label="Cerrar aviso" className="text-slate-400 hover:text-white">
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
