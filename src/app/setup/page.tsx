@@ -4,7 +4,7 @@ import { hasAnyAccount } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Configuración inicial · Team Tasks" };
+export const metadata = { title: "Configuración inicial · Hilara" };
 
 export default async function SetupPage() {
   if (await hasAnyAccount()) redirect("/login");

@@ -27,7 +27,7 @@ export const PRIORITY_STYLES: Record<Priority, string> = {
 
 export const PRIORITY_RANK: Record<Priority, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
-export const USER_COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#22c55e", "#0ea5e9"];
+export const USER_COLORS = ["#b45309", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#22c55e", "#0ea5e9"];
 
 export const ROLES = ["ADMIN", "LEADER", "MEMBER"] as const;
 export type Role = (typeof ROLES)[number];

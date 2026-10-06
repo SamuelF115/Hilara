@@ -5,10 +5,10 @@ import { ServiceWorker } from "@/components/ServiceWorker";
 import { THEME_SCRIPT } from "@/lib/themeScript";
 
 export const metadata: Metadata = {
-  title: "Team Tasks",
+  title: "Hilara",
   description: "Gestión y asignación de tareas del equipo",
-  applicationName: "Team Tasks",
-  appleWebApp: { capable: true, title: "Team Tasks", statusBarStyle: "default" },
+  applicationName: "Hilara",
+  appleWebApp: { capable: true, title: "Hilara", statusBarStyle: "default" },
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: "/icons/apple-touch-icon.png",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4f46e5",
+  themeColor: "#b45309",
   width: "device-width",
   initialScale: 1,
 };

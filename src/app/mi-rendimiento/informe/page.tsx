@@ -2,7 +2,7 @@ import { ForceLight } from "@/components/ForceLight";
 import { MetricsDashboard } from "@/components/MetricsDashboard";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Mi rendimiento · Informe · Team Tasks" };
+export const metadata = { title: "Mi rendimiento · Informe · Hilara" };
 
 export default async function MyReportPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requirePageUser();

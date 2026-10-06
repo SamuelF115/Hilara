@@ -122,7 +122,7 @@ async function main() {
   const [ana, luis, sofia] = await db
     .insert(users)
     .values([
-      { name: "Ana Torres", email: "ana@equipo.dev", color: "#6366f1", role: "ADMIN", passwordHash },
+      { name: "Ana Torres", email: "ana@equipo.dev", color: "#b45309", role: "ADMIN", passwordHash },
       { name: "Luis Gómez", email: "luis@equipo.dev", color: "#ec4899", passwordHash },
       { name: "Sofía Ruiz", email: "sofia@equipo.dev", color: "#14b8a6", passwordHash },
     ])
@@ -285,7 +285,7 @@ async function main() {
     .insert(schema.projects)
     .values([
       { name: "General", description: "Proyecto por defecto", color: "#64748b", createdById: ana.id },
-      { name: "Portal de clientes", description: "Nueva web donde los clientes consultan sus pedidos.", color: "#4f46e5", targetDate: isoDay(30), createdById: ana.id },
+      { name: "Portal de clientes", description: "Nueva web donde los clientes consultan sus pedidos.", color: "#b45309", targetDate: isoDay(30), createdById: ana.id },
     ])
     .returning();
   await db.insert(schema.appMeta).values({ key: "default_project", value: general.id }).onConflictDoNothing();

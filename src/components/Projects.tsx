@@ -10,7 +10,7 @@ import { AssigneePicker, AvatarStack } from "./TaskExtras";
 import { BurndownCard } from "./Planning";
 import { debounce, useLive } from "@/lib/liveClient";
 
-const PROJECT_COLORS = ["#4f46e5", "#0ea5e9", "#14b8a6", "#22c55e", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6", "#64748b"];
+const PROJECT_COLORS = ["#b45309", "#1f2937", "#0ea5e9", "#14b8a6", "#22c55e", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6", "#64748b"];
 const SPRINT_STATUS: Record<Sprint["status"], [string, string]> = {
   PLANNED: ["Planeado", "bg-slate-100 text-slate-600"],
   ACTIVE: ["En curso", "bg-indigo-100 text-indigo-800"],

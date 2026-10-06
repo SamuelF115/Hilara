@@ -1,7 +1,7 @@
 import { AuthCard, ChangePasswordForm, LogoutLink } from "@/components/AuthForms";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Cambiar contraseña · Team Tasks" };
+export const metadata = { title: "Cambiar contraseña · Hilara" };
 
 export default async function ChangePasswordPage() {
   const user = await requirePageUser({ allowPendingPassword: true });

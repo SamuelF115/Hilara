@@ -17,7 +17,7 @@ import { db } from "@/db";
 export const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR ?? "backups");
 const UPLOADS_DIR = path.resolve(process.env.UPLOADS_DIR ?? "uploads");
 const KEEP = Math.max(1, Number(process.env.BACKUP_KEEP ?? 14));
-export const BACKUP_NAME_RE = /^teamtasks-\d{4}-\d{2}-\d{2}_\d{4}(-\d+)?\.db\.gz$/;
+export const BACKUP_NAME_RE = /^(?:hilara|teamtasks)-\d{4}-\d{2}-\d{2}_\d{4}(-\d+)?\.db\.gz$/;
 
 export function backupSupported() {
   const url = process.env.DATABASE_URL ?? "file:./dev.db";
@@ -35,9 +35,9 @@ export async function createBackup() {
   running = true;
   try {
     await mkdir(BACKUP_DIR, { recursive: true });
-    let base = `teamtasks-${stamp()}`;
+    let base = `hilara-${stamp()}`;
     const existing = new Set(await readdir(BACKUP_DIR));
-    for (let i = 2; existing.has(`${base}.db.gz`); i++) base = `teamtasks-${stamp()}-${i}`;
+    for (let i = 2; existing.has(`${base}.db.gz`); i++) base = `hilara-${stamp()}-${i}`;
     const raw = path.join(BACKUP_DIR, `${base}.db`);
     const gz = `${raw}.gz`;
     // copia consistente de la base

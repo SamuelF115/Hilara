@@ -50,7 +50,7 @@ export function NotificationBell({ user }: { user: User }) {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
-  // el título de la pestaña muestra los pendientes: "(3) Team Tasks"
+  // el título de la pestaña muestra los pendientes: "(3) Hilara"
   useEffect(() => {
     const base = document.title.replace(/^\(\d+\)\s*/, "");
     document.title = data?.unread ? `(${data.unread}) ${base}` : base;
@@ -182,13 +182,13 @@ export function useHelpShortcut(open: () => void) {
 
 const STEPS = {
   LEADER: [
-    ["👋", "Bienvenido a Team Tasks", "Aquí organizas el trabajo del equipo: creas tareas, las asignas y revisas lo que entregan."],
+    ["👋", "Bienvenido a Hilara", "Aquí organizas el trabajo del equipo: creas tareas, las asignas y revisas lo que entregan."],
     ["📝", "Crea y reparte tareas", "«+ Nueva tarea»: escribe el objetivo, elige uno o varios responsables y divide el trabajo en subtareas por persona. Puedes usar plantillas, repetirla cada semana o marcar de qué otra tarea depende."],
     ["⚙️", "El estado avanza solo", "Cuando el equipo marca subtareas, la tarea pasa a «En curso»; con todas hechas, a «En revisión». Tú la apruebas o pides cambios con un motivo."],
     ["🔔", "Mantente al día", "La campana avisa cuando algo está listo para revisar o te mencionan (@nombre en comentarios). En Métricas ves el rendimiento y en Administración gestionas el equipo."],
   ],
   MEMBER: [
-    ["👋", "Bienvenido a Team Tasks", "Aquí ves las tareas que te asignaron y avisas tu avance."],
+    ["👋", "Bienvenido a Hilara", "Aquí ves las tareas que te asignaron y avisas tu avance."],
     ["✅", "Marca tus subtareas", "En «Mis tareas» abre una tarea y marca tus subtareas al completarlas. Si la tarea es compartida, ves las de todos pero solo marcas las tuyas."],
     ["⏱", "Tiempo y evidencias", "Usa ▶ para medir cuánto te toma cada subtarea y 📎 para adjuntar capturas o documentos (puedes pegar una captura con Ctrl+V)."],
     ["🔔", "Revisión y avisos", "Con todo hecho, la tarea pasa a revisión del líder. Si pide cambios, verás el motivo y te llegará un aviso a la campana. Menciona a alguien con @nombre en los comentarios."],

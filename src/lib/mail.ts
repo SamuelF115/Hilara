@@ -22,7 +22,7 @@ export function mailConfig() {
     port,
     secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "1" || process.env.SMTP_SECURE === "true" : port === 465,
     user: user ?? null,
-    from: process.env.MAIL_FROM?.trim() || (user ? `Team Tasks <${user}>` : "Team Tasks <no-reply@localhost>"),
+    from: process.env.MAIL_FROM?.trim() || (user ? `Hilara <${user}>` : "Hilara <no-reply@localhost>"),
   };
 }
 

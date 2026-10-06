@@ -41,7 +41,7 @@ export async function sendResetEmail(conn: Conn, user: { id: string; name: strin
     to: user.email,
     toUserId: user.id,
     kind: "reset",
-    subject: "Crea una contraseña nueva para Team Tasks",
+    subject: "Crea una contraseña nueva para Hilara",
     html: layout({
       title: "Restablecer tu contraseña",
       intro: `Hola ${esc(user.name.split(" ")[0])}, alguien (probablemente tú) pidió cambiar la contraseña de tu cuenta.`,
@@ -67,14 +67,14 @@ export async function sendInviteEmail(conn: Conn, user: { id: string; name: stri
     to: user.email,
     toUserId: user.id,
     kind: "reset",
-    subject: `${invitedBy} te invitó a Team Tasks`,
+    subject: `${invitedBy} te invitó a Hilara`,
     html: layout({
-      title: "Bienvenido a Team Tasks",
+      title: "Bienvenido a Hilara",
       intro: `Hola ${esc(user.name.split(" ")[0])}, <strong>${esc(invitedBy)}</strong> te agregó al equipo.`,
       body: p("Crea tu contraseña con el botón (el enlace vale 72 horas). Después entras con tu correo y esa contraseña."),
       cta: { label: "Crear mi contraseña", url },
       footer: "Si no esperabas esta invitación, puedes ignorar este correo.",
     }),
-    text: plain([`Hola ${user.name.split(" ")[0]},`, "", `${invitedBy} te agregó a Team Tasks. Crea tu contraseña aquí (vale 72 horas):`, url]),
+    text: plain([`Hola ${user.name.split(" ")[0]},`, "", `${invitedBy} te agregó a Hilara. Crea tu contraseña aquí (vale 72 horas):`, url]),
   });
 }

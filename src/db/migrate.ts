@@ -20,7 +20,7 @@ const TABLES: Record<string, string> = {
     id text PRIMARY KEY NOT NULL,
     name text NOT NULL,
     email text NOT NULL,
-    color text DEFAULT '#6366f1' NOT NULL,
+    color text DEFAULT '#b45309' NOT NULL,
     role text DEFAULT 'MEMBER' NOT NULL,
     password_hash text,
     must_change_password integer DEFAULT 0 NOT NULL,
@@ -152,7 +152,7 @@ const TABLES: Record<string, string> = {
   projects: `CREATE TABLE IF NOT EXISTS projects (
     id text PRIMARY KEY NOT NULL,
     name text NOT NULL,
-    color text DEFAULT '#4f46e5' NOT NULL,
+    color text DEFAULT '#b45309' NOT NULL,
     description text DEFAULT '' NOT NULL,
     target_date text,
     archived_at integer,
@@ -348,6 +348,15 @@ async function main() {
     if (up.rowsAffected) changes.push(`${up.rowsAffected} líder(es) ahora son Administrador(es)`);
   }
 
+  // Datos: paleta «Hilo de seda» — los colores que eran el índigo anterior pasan al dorado seda
+  const pal = await client.execute("SELECT value FROM app_meta WHERE key = 'palette_v2'");
+  if (!pal.rows.length) {
+    const pr = await client.execute("UPDATE projects SET color = '#b45309' WHERE lower(color) = '#4f46e5'");
+    const us = await client.execute("UPDATE users SET color = '#b45309' WHERE lower(color) = '#6366f1'");
+    await client.execute("INSERT INTO app_meta (key, value) VALUES ('palette_v2', '1')");
+    if (pr.rowsAffected || us.rowsAffected) changes.push(`colores actualizados a la paleta nueva (${pr.rowsAffected} proyectos, ${us.rowsAffected} personas)`);
+  }
+
   // Datos: proyecto «General» por defecto. Todas las tareas sin proyecto van ahí y todo el equipo es miembro.
   let def = (await client.execute("SELECT value FROM app_meta WHERE key = 'default_project'")).rows[0]?.value as string | undefined;
   if (def && !(await client.execute({ sql: "SELECT 1 FROM projects WHERE id = ?", args: [def] })).rows.length) def = undefined;
@@ -356,7 +365,7 @@ async function main() {
     const anyUsers = (await client.execute("SELECT count(*) AS n FROM users")).rows[0].n as number;
     if (anyTasks > 0 || anyUsers > 0) {
       def = crypto.randomUUID();
-      await client.execute({ sql: "INSERT INTO projects (id, name, color, description) VALUES (?, 'General', '#4f46e5', 'Proyecto por defecto')", args: [def] });
+      await client.execute({ sql: "INSERT INTO projects (id, name, color, description) VALUES (?, 'General', '#b45309', 'Proyecto por defecto')", args: [def] });
       await client.execute({ sql: "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('default_project', ?)", args: [def] });
       const m = await client.execute({ sql: "INSERT OR IGNORE INTO project_members (project_id, user_id) SELECT ?, id FROM users", args: [def] });
       changes.push(`proyecto «General» creado (${m.rowsAffected} miembros)`);

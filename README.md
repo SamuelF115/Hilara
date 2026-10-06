@@ -1,4 +1,4 @@
-# Team Tasks
+# Hilara
 
 Gestor de tareas para equipos: tablero Kanban, asignación de responsables, prioridades, fechas de vencimiento, comentarios e historial de cambios.
 
@@ -117,7 +117,7 @@ npm run dev               # http://localhost:3000
 
 - **En vivo**: cuando alguien crea, edita, mueve, comenta o revisa una tarea, el tablero, «Mis tareas», la tarea abierta, la página de proyectos y la campana de los demás se actualizan al instante (Server-Sent Events, `/api/events`). El punto verde junto a la campana indica la conexión; si se corta, se reconecta solo y mientras tanto la app se refresca cada 15 s. Solo viajan identificadores: cada navegador vuelve a pedir sus datos con sus propios permisos.
 - **Copias de seguridad** (servidor con SQLite en archivo): cada día a las 3 a. m. (`BACKUP_HOUR`) se copia la base (comprimida, `.db.gz`) y los adjuntos nuevos a `backups/` (`BACKUP_DIR`); se guardan las últimas 14 (`BACKUP_KEEP`). En **Administración → Copias de seguridad**: «Hacer copia ahora» y descargar. Guarda de vez en cuando una copia fuera del servidor.
-  - Restaurar: apaga la app, `npm run backup:restore -- backups/teamtasks-AAAA-MM-DD_HHMM.db.gz` (guarda antes la base actual), `npm run db:push` y enciende. Si faltan adjuntos, copia `backups/uploads/*` a `uploads/`.
+  - Restaurar: apaga la app, `npm run backup:restore -- backups/hilara-AAAA-MM-DD_HHMM.db.gz` (guarda antes la base actual), `npm run db:push` y enciende. Si faltan adjuntos, copia `backups/uploads/*` a `uploads/`.
   - Con Turso no aplica: Turso hace sus propias copias.
 - **Pruebas automáticas**: `npm test` (unitarias) y `npm run test:api` (20 pruebas de punta a punta: permisos y roles, proyectos y sprints, búsqueda y filtros, tiempo real, copias, correos y contraseñas). GitHub las corre en cada `push`.
 
@@ -254,8 +254,8 @@ Luego `npm run db:push` y despliega (Vercel, Railway, etc.). En hostings serverl
 
 ### Servidor propio (VPS)
 
-- Variables en `.env`: `DATABASE_URL="file:/ruta/persistente/teamtasks.db"`, `UPLOADS_DIR`, `BACKUP_DIR`, `APP_URL` y los datos de correo.
-- Mantener la app encendida con **pm2** (`pm2 start npm --name team-tasks -- start`) y **una sola instancia** (el tiempo real y las tareas programadas viven en el proceso).
+- Variables en `.env`: `DATABASE_URL="file:/ruta/persistente/hilara.db"`, `UPLOADS_DIR`, `BACKUP_DIR`, `APP_URL` y los datos de correo.
+- Mantener la app encendida con **pm2** (`pm2 start npm --name hilara -- start`) y **una sola instancia** (el tiempo real y las tareas programadas viven en el proceso).
 - Detrás de **nginx** con HTTPS: para el tiempo real, en la ruta `/api/events` usar `proxy_buffering off;` y `proxy_read_timeout 1h;` (la app ya envía `X-Accel-Buffering: no`).
 
 ## Próximos pasos sugeridos

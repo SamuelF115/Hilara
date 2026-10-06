@@ -2,7 +2,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { ProfilePanel } from "@/components/ProfilePanel";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Mi perfil · Team Tasks" };
+export const metadata = { title: "Mi perfil · Hilara" };
 
 export default async function ProfilePage() {
   const user = await requirePageUser();

@@ -2,7 +2,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { ProjectsPage } from "@/components/Projects";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Proyectos · Team Tasks" };
+export const metadata = { title: "Proyectos · Hilara" };
 
 export default async function Proyectos() {
   const user = await requirePageUser({ role: "LEADER" });

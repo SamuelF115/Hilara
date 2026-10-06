@@ -5,7 +5,7 @@ import { appUrl } from "./mail";
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const INDIGO = "#4f46e5";
+const INDIGO = "#b45309"; // dorado seda (color principal de Hilara)
 
 /**
  * Plantilla base: tabla simple (compatible con Outlook y Gmail), colores fijos y texto alternativo.
@@ -18,7 +18,7 @@ export function layout(opts: { title: string; intro?: string; body: string; cta?
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px">
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td style="padding:0 4px 14px;font-size:20px;font-weight:700">Team<span style="color:${INDIGO}">Tasks</span></td></tr>
+<tr><td style="padding:0 4px 14px;font-size:20px;font-weight:700">Hilara<span style="color:${INDIGO}">.</span></td></tr>
 <tr><td style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:24px">
 <h1 style="margin:0 0 8px;font-size:18px;line-height:1.35">${esc(opts.title)}</h1>
 ${opts.intro ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#475569">${opts.intro}</p>` : ""}
@@ -33,7 +33,7 @@ ${
 </td></tr>
 <tr><td style="padding:14px 4px;font-size:12px;line-height:1.5;color:#64748b">${
     opts.footer ??
-    `Recibes este correo porque tienes una cuenta en Team Tasks. Puedes elegir qué correos recibir en <a href="${esc(appUrl("/perfil"))}" style="color:${INDIGO}">Mi perfil</a>.`
+    `Recibes este correo porque tienes una cuenta en Hilara. Puedes elegir qué correos recibir en <a href="${esc(appUrl("/perfil"))}" style="color:${INDIGO}">Mi perfil</a>.`
   }</td></tr>
 </table>
 </td></tr></table>
@@ -60,7 +60,7 @@ export const quote = (text: string) =>
 
 /** Versión de texto plano (para clientes sin HTML y filtros antispam) */
 export function plain(lines: (string | false | null | undefined)[]) {
-  return lines.filter((l) => l !== false && l != null).join("\n") + "\n\n— Team Tasks";
+  return lines.filter((l) => l !== false && l != null).join("\n") + "\n\n— Hilara";
 }
 
 /** «12 oct» */

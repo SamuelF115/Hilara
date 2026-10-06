@@ -17,7 +17,7 @@ const COMMON = new Set(
   admin1234 administrador1 root1234 letmein1 monkey12 dragon12 sunshine1 princess1 football1 futbol123 baseball1 superman1
   batman123 master12 shadow12 michael1 charlie1 jennifer1 jordan23 colombia1 colombia123 bogota123 medellin1 america1 mexico123
   argentina1 brasil123 españa123 espana123 hola1234 hola12345 holamundo1 usuario1 usuario123 user1234 test1234 prueba123 prueba1234
-  temporal1 temporal123 cambiame1 cambiar123 changeme1 secret12 secreto1 mipassword1 miclave123 teamtasks1 teamtasks123 tareas123
+  temporal1 temporal123 cambiame1 cambiar123 changeme1 secret12 secreto1 mipassword1 miclave123 teamtasks1 teamtasks123 hilara123 hilara1234 tareas123
   equipo123 empresa123 trabajo123 oficina123 junio2026 enero2026 octubre2026 verano2026 abc123456 aaaaaaa1 qwe12345 zaq12wsx
   q1w2e3r4 pokemon1 naruto123 starwars1 computer1 internet1 samsung1 iphone123 google123 facebook1 whatsapp1 netflix1`
     .split(/\s+/)

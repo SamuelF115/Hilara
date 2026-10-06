@@ -2,7 +2,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { MetricsDashboard } from "@/components/MetricsDashboard";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Métricas · Team Tasks" };
+export const metadata = { title: "Métricas · Hilara" };
 
 export default async function MetricsPage() {
   const user = await requirePageUser({ role: "LEADER" });

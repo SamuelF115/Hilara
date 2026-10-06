@@ -29,7 +29,7 @@ const env = {
   SMTP_PORT: String(SMTP_PORT),
   SMTP_SECURE: "0",
   SMTP_USER: "",
-  MAIL_FROM: "Team Tasks <pruebas@team-tasks.dev>",
+  MAIL_FROM: "Hilara <pruebas@hilara.dev>",
   APP_URL: `http://localhost:${PORT}`,
   JOBS_DISABLED: "1",
   ANTHROPIC_API_KEY: "",

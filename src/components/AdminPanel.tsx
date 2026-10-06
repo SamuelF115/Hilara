@@ -454,7 +454,7 @@ function UserFormModal({
 
 function SecretModal({ secret, onClose }: { secret: Secret; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const message = `Hola ${secret.name.split(" ")[0]}, ya tienes acceso a Team Tasks.\nUsuario: ${secret.email}\nContraseña temporal: ${secret.password}\nAl entrar te pedirá crear una nueva.`;
+  const message = `Hola ${secret.name.split(" ")[0]}, ya tienes acceso a Hilara.\nUsuario: ${secret.email}\nContraseña temporal: ${secret.password}\nAl entrar te pedirá crear una nueva.`;
 
   async function copy() {
     try {

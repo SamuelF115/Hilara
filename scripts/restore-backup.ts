@@ -1,6 +1,6 @@
 /**
  * Restaurar una copia de seguridad (con la app APAGADA):
- *   npm run backup:restore -- backups/teamtasks-2026-10-06_0300.db.gz
+ *   npm run backup:restore -- backups/hilara-2026-10-06_0300.db.gz
  * Antes de reemplazar, guarda la base actual como <base>.antes-de-restaurar-<fecha>.db
  * Los adjuntos: copia el contenido de backups/uploads/ a la carpeta uploads/ si se perdió.
  */

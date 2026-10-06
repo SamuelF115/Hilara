@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const style = (ws: import("exceljs").Worksheet) => {
       const h = ws.getRow(1);
       h.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      h.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+      h.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFB45309" } };
       ws.views = [{ state: "frozen", ySplit: 1 }];
     };
 

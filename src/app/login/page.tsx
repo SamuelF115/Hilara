@@ -5,7 +5,7 @@ import { homeFor } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Iniciar sesión · Team Tasks" };
+export const metadata = { title: "Iniciar sesión · Hilara" };
 
 export default async function LoginPage() {
   const user = await getSessionUser();

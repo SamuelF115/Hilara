@@ -1,4 +1,4 @@
-/* Team Tasks — service worker mínimo:
+/* Hilara — service worker mínimo:
    - permite instalar la app (PWA)
    - si no hay conexión, muestra una página de aviso en lugar del error del navegador
    No guarda datos de tareas en caché: siempre se ve la información actual del servidor. */

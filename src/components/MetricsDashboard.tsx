@@ -108,7 +108,7 @@ export function MetricsDashboard({
       <div className="mb-4">
         {report && (
           <p className="mb-1 text-xs text-slate-500">
-            Team Tasks · Informe generado el {new Date().toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" })}
+            Hilara · Informe generado el {new Date().toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" })}
           </p>
         )}
         <h1 className="text-xl font-semibold">

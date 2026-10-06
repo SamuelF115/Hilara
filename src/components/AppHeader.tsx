@@ -64,7 +64,7 @@ export function AppHeader({ user }: { user: User }) {
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:gap-6">
         <Link href={leader ? "/" : "/mis-tareas"} className="text-lg font-bold tracking-tight">
-          Team<span className="text-indigo-600">Tasks</span>
+          Hilara<span className="text-indigo-600">.</span>
         </Link>
         <nav className="flex h-full min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm">
           {links.map((l) => {

@@ -55,14 +55,14 @@ export async function POST(req: Request) {
     const { action } = actionSchema.parse(await req.json());
     const today = zonedParts().ymd;
     if (action === "test") {
-      const subject = "Correo de prueba de Team Tasks ✓";
+      const subject = "Correo de prueba de Hilara ✓";
       const html = layout({
         title: "¡El correo funciona!",
         intro: `Hola ${actor.name.split(" ")[0]}, este es un correo de prueba.`,
-        body: p("Si lo recibiste, Team Tasks ya puede enviar avisos, recordatorios, el resumen semanal y los enlaces para recuperar la contraseña."),
-        cta: { label: "Abrir Team Tasks", url: appUrl("/") },
+        body: p("Si lo recibiste, Hilara ya puede enviar avisos, recordatorios, el resumen semanal y los enlaces para recuperar la contraseña."),
+        cta: { label: "Abrir Hilara", url: appUrl("/") },
       });
-      const text = plain(["¡El correo funciona!", "Team Tasks ya puede enviar avisos y recordatorios."]);
+      const text = plain(["¡El correo funciona!", "Hilara ya puede enviar avisos y recordatorios."]);
       if (!mailConfig().enabled) {
         await enqueueMail(db, { to: actor.email, toUserId: actor.id, kind: "test", subject, html, text });
         return NextResponse.json({ ok: true, message: "Sin SMTP configurado: el correo quedó en la lista (sin enviar) para que veas cómo se ve." });

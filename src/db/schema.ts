@@ -16,7 +16,7 @@ export const users = sqliteTable("users", {
   id: id(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  color: text("color").notNull().default("#6366f1"),
+  color: text("color").notNull().default("#b45309"),
   /** LEADER crea/asigna/edita tareas y gestiona el equipo · MEMBER solo mueve sus tareas */
   role: text("role").notNull().default("MEMBER"),
   /** scrypt$N$r$p$salt$hash — null = cuenta sin contraseña (aún no puede entrar) */
@@ -62,7 +62,7 @@ export const sessions = sqliteTable(
 export const projects = sqliteTable("projects", {
   id: id(),
   name: text("name").notNull(),
-  color: text("color").notNull().default("#4f46e5"),
+  color: text("color").notNull().default("#b45309"),
   description: text("description").notNull().default(""),
   /** fecha meta del proyecto (YYYY-MM-DD), para el burndown */
   targetDate: text("target_date"),

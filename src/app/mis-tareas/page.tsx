@@ -2,7 +2,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { MyTasks } from "@/components/MyTasks";
 import { requirePageUser } from "@/lib/session";
 
-export const metadata = { title: "Mis tareas · Team Tasks" };
+export const metadata = { title: "Mis tareas · Hilara" };
 
 export default async function MyTasksPage() {
   const user = await requirePageUser();

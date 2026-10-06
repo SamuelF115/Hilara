@@ -204,8 +204,8 @@ export async function runWeeklySummary(today: string) {
       toUserId: u.id,
       kind: "weekly",
       subject: `Resumen semanal · ${fmtDay(addDaysYmd(today, -7))} – ${fmtDay(addDaysYmd(today, -1))}`,
-      html: layout({ title: `Resumen de la semana`, intro: `Hola ${esc(u.name.split(" ")[0])}, así va el trabajo:`, body: parts.join(""), cta: { label: "Abrir Team Tasks", url } }),
-      text: plain([`Hola ${u.name.split(" ")[0]}, así va el trabajo:`, "", ...txt, "", `Abrir Team Tasks: ${url}`]),
+      html: layout({ title: `Resumen de la semana`, intro: `Hola ${esc(u.name.split(" ")[0])}, así va el trabajo:`, body: parts.join(""), cta: { label: "Abrir Hilara", url } }),
+      text: plain([`Hola ${u.name.split(" ")[0]}, así va el trabajo:`, "", ...txt, "", `Abrir Hilara: ${url}`]),
     });
     emails++;
   }

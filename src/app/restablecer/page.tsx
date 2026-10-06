@@ -2,7 +2,7 @@ import { AuthCard, ResetPasswordForm } from "@/components/AuthForms";
 import { findReset } from "@/lib/resets";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Crear contraseña · Team Tasks" };
+export const metadata = { title: "Crear contraseña · Hilara" };
 
 export default async function ResetPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { token = "" } = await searchParams;

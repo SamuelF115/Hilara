@@ -14,7 +14,7 @@ export function addSheet(
   ws.addRows(rows);
   const head = ws.getRow(1);
   head.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+  head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFB45309" } };
   head.alignment = { vertical: "middle", wrapText: true };
   head.height = 22;
   if (rows.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
@@ -23,7 +23,7 @@ export function addSheet(
 
 export function newBook() {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Team Tasks";
+  wb.creator = "Hilara";
   wb.created = new Date();
   return wb;
 }

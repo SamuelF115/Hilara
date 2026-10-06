@@ -2,7 +2,7 @@ import { AuthCard, ForgotPasswordForm } from "@/components/AuthForms";
 import { mailConfig } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Recuperar contraseña · Team Tasks" };
+export const metadata = { title: "Recuperar contraseña · Hilara" };
 
 export default function ForgotPage() {
   return (
