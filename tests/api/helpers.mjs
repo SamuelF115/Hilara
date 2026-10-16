@@ -11,6 +11,16 @@ export const mails = () =>
     ? fs.readFileSync(MAIL_FILE, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
 
+/** Espera (hasta `ms`) a que lleguen correos nuevos que cumplan `ok`; devuelve los nuevos desde `base`. */
+export async function waitMails(base, ok, ms = 15000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const m = mails().slice(base);
+    if (ok(m) || Date.now() > end) return m;
+    await sleep(200);
+  }
+}
+
 export async function login(email, password = "demo1234") {
   const r = await fetch(B + "/api/auth/login", {
     method: "POST",

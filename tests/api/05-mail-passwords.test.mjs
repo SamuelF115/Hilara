@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { A, B, C, L, S, call, login, mails, sleep } from "./helpers.mjs";
+import { A, B, C, L, S, call, login, mails, sleep, waitMails } from "./helpers.mjs";
 
 before(async () => {
   for (const e of [A, C, L, S]) assert.equal(await login(e), 200);
@@ -25,8 +25,13 @@ test("avisos por correo", async () => {
   assert.equal(r.s, 201);
   assert.equal((await call(S, "POST", `/api/tasks/${r.j.id}/submit`)).s, 200);
   assert.equal((await call(C, "POST", `/api/tasks/${r.j.id}/review`, { decision: "reject", reason: "Falta adjuntar el diagrama", reopen: [] })).s, 200);
-  await sleep(2500);
-  const m = mails().slice(base);
+  const want = [
+    (x) => x.to.includes("luis") && /mencionó/.test(x.subject),
+    (x) => x.to.includes("sofia") && /asignó/.test(x.subject),
+    (x) => x.to.includes("carlos") && /lista para revisión/.test(x.subject),
+    (x) => x.to.includes("sofia") && /pidió cambios/.test(x.subject),
+  ];
+  const m = await waitMails(base, (ms) => want.every((f) => ms.some(f)));
   assert.ok(m.some((x) => x.to.includes("luis") && /mencionó/.test(x.subject) && /revisa esto/.test(x.text)), "mención");
   assert.ok(m.some((x) => x.to.includes("sofia") && /asignó/.test(x.subject)), "asignación");
   assert.ok(m.some((x) => x.to.includes("carlos") && /lista para revisión/.test(x.subject)), "revisión al líder");
@@ -47,8 +52,11 @@ test("recuperar contraseña por correo", async () => {
   const base = mails().length;
   assert.equal((await call(null, "POST", "/api/auth/forgot", { email: "noexiste@x.dev" })).s, 200);
   assert.equal((await call(null, "POST", "/api/auth/forgot", { email: S })).s, 200);
-  await sleep(2000);
-  const m = mails().slice(base);
+  // se esperan los de recuperación; los de otras pruebas que lleguen tarde no cuentan
+  const isReset = (x) => /restablecer\?token=/.test(x.text);
+  await waitMails(base, (ms) => ms.some(isReset));
+  await sleep(1500); // margen por si llegara un segundo correo (no debería)
+  const m = mails().slice(base).filter(isReset);
   assert.equal(m.length, 1, "un solo correo (no revela si la cuenta existe)");
   const link = m[0].text.match(/http\S+restablecer\?token=\S+/)[0];
   const token = new URL(link).searchParams.get("token");
@@ -68,8 +76,8 @@ test("invitación por correo y panel de correo", async () => {
   const r = await call(A, "POST", "/api/users", { name: "Marta Ríos", email: "marta@equipo.dev", role: "MEMBER" });
   assert.equal(r.s, 201);
   assert.ok(r.j.invited);
-  await sleep(2000);
-  assert.ok(mails().slice(base).some((x) => x.to.includes("marta") && /invitó/.test(x.subject)));
+  const inv = (x) => x.to.includes("marta") && /invitó/.test(x.subject);
+  assert.ok((await waitMails(base, (ms) => ms.some(inv))).some(inv));
   assert.equal((await call(A, "POST", "/api/admin/mail", { action: "test" })).s, 200);
   assert.equal((await call(A, "POST", "/api/admin/mail", { action: "weekly" })).s, 200);
   assert.equal((await call(C, "GET", "/api/admin/mail")).s, 403);

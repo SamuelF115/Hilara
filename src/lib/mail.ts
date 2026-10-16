@@ -78,6 +78,7 @@ export async function enqueueMail(
 
 const BACKOFF_MIN = [1, 5, 30, 120];
 let running = false;
+let again = false; // llegó correo nuevo mientras se enviaba otro lote
 let kickTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Procesa la cola pronto (sin bloquear la respuesta). */
@@ -91,8 +92,14 @@ export function kickOutbox() {
 
 /** Envía los correos pendientes. Reintenta 4 veces con espera creciente; después queda FAILED. */
 export async function processOutbox(limit = 20) {
-  if (running || !mailConfig().enabled) return 0;
+  if (!mailConfig().enabled) return 0;
+  if (running) {
+    // no se pierde: al terminar el lote actual se vuelve a revisar la cola
+    again = true;
+    return 0;
+  }
   running = true;
+  again = false;
   let sent = 0;
   try {
     const due = await db
@@ -124,6 +131,7 @@ export async function processOutbox(limit = 20) {
     }
   } finally {
     running = false;
+    if (again) kickOutbox();
   }
   return sent;
 }
