@@ -16,12 +16,24 @@ export type Actor = SessionUser;
 export function assertSameOrigin(req: Request) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
   const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (!origin || !host) throw new HttpError(403, "Origen no permitido");
+  if (!origin) throw new HttpError(403, "Origen no permitido");
+  let originHost: string;
   try {
-    if (new URL(origin).host !== host) throw new Error();
+    originHost = new URL(origin).host;
   } catch {
     throw new HttpError(403, "Origen no permitido");
+  }
+  // Detrás de un túnel o proxy (Tailscale Funnel, nginx) el Host puede llegar como localhost:
+  // también se acepta la dirección pública configurada en APP_URL.
+  const allowed = new Set([req.headers.get("x-forwarded-host"), req.headers.get("host"), publicHost()].filter(Boolean));
+  if (!allowed.has(originHost)) throw new HttpError(403, "Origen no permitido");
+}
+
+function publicHost() {
+  try {
+    return process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
+  } catch {
+    return null;
   }
 }
 

@@ -30,3 +30,6 @@ desktop.ini
 !.vscode/extensions.json
 npm-debug.log*
 /.test/
+
+# registros del servidor en Windows
+/logs/
