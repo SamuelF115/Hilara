@@ -31,3 +31,16 @@ test("rechaza otros orígenes", async () => {
   assert.equal(await postLogin({ origin: "https://sitio-malo.com", host: `127.0.0.1:${port}` }), 403);
   assert.equal(await postLogin({ host: `127.0.0.1:${port}` }), 403);
 });
+
+test("las redirecciones son relativas (no mandan a localhost a quien entra por el túnel)", async () => {
+  const port = new URL(B).port;
+  const loc = await new Promise((resolve, reject) => {
+    http
+      .get({ host: "127.0.0.1", port, path: "/mis-tareas", headers: { host: `127.0.0.1:${port}` } }, (res) => {
+        res.resume();
+        resolve(res.headers.location);
+      })
+      .on("error", reject);
+  });
+  assert.equal(loc, "/login");
+});
