@@ -61,12 +61,13 @@ export function AppHeader({ user }: { user: User }) {
   }
 
   return (
+    <>
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:gap-6">
         <Link href={leader ? "/" : "/mis-tareas"} className="text-lg font-bold tracking-tight">
           Hilara<span className="text-indigo-600">.</span>
         </Link>
-        <nav className="flex h-full min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm">
+        <nav className="hidden h-full min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm md:flex">
           {links.map((l) => {
             const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
             return (
@@ -175,6 +176,53 @@ export function AppHeader({ user }: { user: User }) {
       {help && <ShortcutsHelp leader={leader} onClose={() => setHelp(false)} />}
       {guide && !help && <Onboarding role={user.role} onDone={finishGuide} />}
     </header>
+    <BottomNav links={links} pathname={pathname} />
+    </>
+  );
+}
+
+/** Íconos de la barra inferior (celular) */
+const ICONS: Record<string, React.ReactNode> = {
+  "/": <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
+  "/proyectos": <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  "/mis-tareas": <path d="M9 11l2 2 4-4M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />,
+  "/metricas": <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  "/mi-rendimiento": <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  "/admin": (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
+    </>
+  ),
+};
+const SHORT: Record<string, string> = { "/admin": "Admin", "/mi-rendimiento": "Rendimiento" };
+
+/** En el celular el menú va abajo, al alcance del pulgar (como una app). */
+function BottomNav({ links, pathname }: { links: { href: string; label: string }[]; pathname: string }) {
+  return (
+    <nav
+      aria-label="Secciones"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <div className="flex">
+        {links.map((l) => {
+          const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
+          return (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "font-semibold text-indigo-700" : "text-slate-500"}`}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {ICONS[l.href]}
+              </svg>
+              {SHORT[l.href] ?? l.label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 

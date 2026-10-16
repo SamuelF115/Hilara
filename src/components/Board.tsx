@@ -145,6 +145,18 @@ export function Board({ me: meUser }: { me: User }) {
 
   const searchRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
+  // celular: los filtros se pliegan para que el tablero se vea de una vez
+  const [showFilters, setShowFilters] = useState(false);
+  const colsRef = useRef<HTMLDivElement>(null);
+  const [mobileCol, setMobileCol] = useState<Status>("TODO");
+  const onColsScroll = useCallback(() => {
+    const el = colsRef.current;
+    if (!el || el.clientWidth >= 768) return;
+    const w = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth;
+    const i = Math.min(STATUSES.length - 1, Math.max(0, Math.round(el.scrollLeft / (w + 12))));
+    setMobileCol(STATUSES[i]);
+  }, []);
+  const activeFilters = [filters.assigneeId, filters.priority, filters.mine, filters.tagId, filters.due].filter(Boolean).length;
   // aviso «Tarea enviada a la papelera · Deshacer»
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => {
@@ -328,7 +340,7 @@ export function Board({ me: meUser }: { me: User }) {
             ))}
           </div>
           {projects && projects.length > 0 && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex w-full items-center gap-1.5 sm:w-auto">
               <select
                 aria-label="Proyecto"
                 value={view.projectId}
@@ -336,7 +348,7 @@ export function Board({ me: meUser }: { me: User }) {
                   const p = projects.find((x) => x.id === e.target.value);
                   setView({ projectId: e.target.value, sprint: activeSprint(p) ? "active" : "all" });
                 }}
-                className="max-w-52 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-medium"
+                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-medium sm:max-w-52 sm:flex-none"
               >
                 <option value="">Todos los proyectos</option>
                 {projects.map((p) => (
@@ -349,7 +361,7 @@ export function Board({ me: meUser }: { me: User }) {
                 aria-label="Sprint"
                 value={view.sprint}
                 onChange={(e) => setView({ ...view, sprint: e.target.value })}
-                className="max-w-48 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm sm:max-w-48 sm:flex-none"
               >
                 <option value="all">Todas las tareas</option>
                 <option value="active">{project ? (current ? `Sprint en curso · ${current.name}` : "Sprint en curso (ninguno)") : "En sprints en curso"}</option>
@@ -380,22 +392,28 @@ export function Board({ me: meUser }: { me: User }) {
             <button
               type="button"
               onClick={() => setImporting(true)}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+              className="hidden rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50 md:block"
             >
               Importar
             </button>
           )}
+          <span className="hidden md:contents">
           <ExportButton
             label="Exportar a Excel"
             run={() => download("/api/export/tasks", { method: "POST", body: JSON.stringify({ ids: visible.map((t) => t.id) }) })}
           />
+          </span>
           {leader && manageable.length > 0 && (
             <button
               onClick={() => setCreatingIn("TODO")}
-              className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              aria-label="Nueva tarea"
+              className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-2xl font-medium text-white shadow-lg hover:bg-indigo-700 md:static md:h-auto md:w-auto md:rounded-md md:px-3 md:py-1.5 md:text-sm md:shadow-none"
             >
+              <span className="md:hidden" aria-hidden>+</span>
+              <span className="hidden md:inline">
               + Nueva tarea{" "}
-              <kbd className="ml-1 hidden rounded border border-white/40 px-1 font-mono text-[10px] sm:inline">N</kbd>
+              <kbd className="ml-1 rounded border border-white/40 px-1 font-mono text-[10px]">N</kbd>
+              </span>
             </button>
           )}
           </div>
@@ -407,8 +425,17 @@ export function Board({ me: meUser }: { me: User }) {
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
             placeholder="Buscar…  /"
-            className="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm md:w-48 md:flex-none"
           />
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={`rounded-md border px-3 py-1.5 text-sm md:hidden ${activeFilters ? "border-indigo-300 bg-indigo-50 font-medium text-indigo-700" : "border-slate-300 bg-white text-slate-700"}`}
+          >
+            Filtros{activeFilters ? ` · ${activeFilters}` : ""} {showFilters ? "▴" : "▾"}
+          </button>
+          <div className={`${showFilters ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 md:contents`}>
           {leader && (
           <select
             value={filters.assigneeId}
@@ -482,6 +509,7 @@ export function Board({ me: meUser }: { me: User }) {
               Limpiar filtros
             </button>
           )}
+          </div>
         </div>
       </div>
 
@@ -545,12 +573,37 @@ export function Board({ me: meUser }: { me: User }) {
             onReschedule={leader ? (t, d) => reschedule(t, d) : undefined}
           />
         ) : (
-          <div className="grid min-w-[1000px] grid-cols-4 gap-4">
+          <>
+          {/* celular: una columna a la vez; se desliza o se elige aquí */}
+          <div className="-mt-1 mb-3 flex gap-1.5 overflow-x-auto md:hidden" role="tablist" aria-label="Columnas">
+            {STATUSES.map((status) => (
+              <button
+                key={status}
+                role="tab"
+                aria-selected={mobileCol === status}
+                onClick={() => {
+                  const el = colsRef.current;
+                  const col = el?.querySelector<HTMLElement>(`section[data-column="${status}"]`);
+                  if (el && col) el.scrollTo({ left: col.offsetLeft - el.offsetLeft - 16, behavior: "smooth" });
+                  setMobileCol(status);
+                }}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${mobileCol === status ? "border-slate-800 bg-slate-800 font-medium text-white" : "border-slate-300 bg-white text-slate-600"}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${COLUMN_ACCENT[status]}`} />
+                {STATUS_LABELS[status]} {columns[status].length}
+              </button>
+            ))}
+          </div>
+          <div
+            ref={colsRef}
+            onScroll={onColsScroll}
+            className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 md:mx-0 md:grid md:min-w-[1000px] md:grid-cols-4 md:gap-4 md:overflow-visible md:px-0"
+          >
             {STATUSES.map((status) => (
               <section
                 key={status}
                 data-column={status}
-                className={`flex min-h-[60vh] flex-col rounded-xl bg-slate-100/80 p-2 transition ${
+                className={`flex min-h-[60vh] w-[86vw] shrink-0 snap-start flex-col rounded-xl bg-slate-100/80 p-2 transition md:w-auto ${
                   dropTarget?.status === status ? "ring-2 ring-indigo-300" : ""
                 } ${dragId && dragStatus !== status ? "opacity-50" : ""}`}
                 onDragOver={(e) => {
@@ -633,11 +686,12 @@ export function Board({ me: meUser }: { me: User }) {
               </section>
             ))}
           </div>
+          </>
         )}
       </main>
 
       {leader && users.length > 0 && (
-        <footer className="border-t border-slate-200 bg-white">
+        <footer className="hidden border-t border-slate-200 bg-white md:block">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-4 px-4 py-2 text-xs text-slate-500">
             <span className="font-medium">Carga activa:</span>
             {users.filter((u) => !u.disabledAt && (!project || project.members.some((m) => m.id === u.id))).map((u) => (

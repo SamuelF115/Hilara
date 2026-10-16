@@ -51,6 +51,13 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* celular: espacio para la barra de navegación inferior */
+@media (max-width: 767px) {
+  body:has(nav[aria-label="Secciones"]) {
+    padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
 /* listas de tareas Markdown (- [ ]) sin viñeta */
 .prose .contains-task-list {
   list-style: none;

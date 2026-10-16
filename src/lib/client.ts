@@ -4,7 +4,7 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body) headers.set("Content-Type", "application/json");
 
-  const res = await fetch(url, { ...init, headers, credentials: "same-origin" });
+  const res = await fetchRetry(url, { ...init, headers, credentials: "same-origin" });
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     window.location.href = "/login";
     throw new Error("Sesión expirada");
@@ -14,6 +14,27 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
     throw new Error(data.error ?? `Error ${res.status}`);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+const NETWORK_MSG = "Sin conexión con Hilara. Revisa tu internet e inténtalo de nuevo.";
+
+/**
+ * En el celular la red se corta a ratos (cambio de antena, pestaña que vuelve de segundo plano,
+ * túnel que tarda un instante). Las lecturas (GET) se reintentan solas; los cambios no, para no
+ * repetirlos. Un fallo de red se muestra en español en vez de «Failed to fetch».
+ */
+async function fetchRetry(url: string, init: RequestInit) {
+  const method = (init.method ?? "GET").toUpperCase();
+  const tries = method === "GET" ? 3 : 1;
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if ((err as Error).name === "AbortError") throw err;
+      if (i >= tries) throw new Error(NETWORK_MSG);
+      await new Promise((r) => setTimeout(r, i * 800));
+    }
+  }
 }
 
 export function isOverdue(dueDate: string | null, status: string) {

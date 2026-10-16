@@ -103,3 +103,24 @@ export function debounce<T extends unknown[]>(fn: (...a: T) => void, ms = 400) {
     t = setTimeout(() => fn(...a), ms);
   };
 }
+
+/**
+ * En el celular el navegador corta la conexión cuando la pestaña pasa a segundo plano o cambia la red.
+ * Al volver (o al recuperar internet) se reconecta de inmediato y todos refrescan.
+ */
+function wake() {
+  if (users <= 0 || document.visibilityState !== "visible") return;
+  if (source && source.readyState === EventSource.OPEN && connected) return;
+  if (retry) {
+    clearTimeout(retry);
+    retry = null;
+  }
+  source?.close();
+  source = null;
+  setConnected(false);
+  open(); // al llegar «ready» se refresca todo
+}
+if (typeof window !== "undefined") {
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
+}
